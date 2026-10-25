@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.example.esucar.ui.components.BarraNavegacionEstudiante
 import com.example.esucar.ui.components.EncabezadoEstudiante
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 
 data class ProgresoAsignaturaItem(
     val codigo: String,
@@ -59,9 +61,10 @@ fun PantallaMiProgreso(navController: NavController) {
                 .fillMaxSize()
                 .padding(innerPadding)
                 .background(Color(0xFFF2F4EF))
+                .verticalScroll(rememberScrollState())
                 .padding(16.dp)
         ) {
-            Text(
+        Text(
                 text = "Mi Progreso Académico",
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
@@ -183,11 +186,11 @@ fun PantallaMiProgreso(navController: NavController) {
                 modifier = Modifier.padding(bottom = 8.dp)
             )
 
-            LazyColumn(
+            Column(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(listaProgresos) { item ->
-                    Card(
+                listaProgresos.forEach { item ->
+                Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
                         colors = CardDefaults.cardColors(containerColor = Color.White),

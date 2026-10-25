@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.example.esucar.ui.components.BarraNavegacionDocente
+import androidx.compose.ui.text.style.TextAlign
 
 data class AsignaturaDocente(
     val codigo: String,
@@ -49,7 +50,7 @@ fun PantallaInicioDocente(navController: NavController) {
             TopAppBar(
                 title = {
                     Column {
-                        Text("Profesor Juan Ramírez", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("Profesor", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         Text("Módulo Docente • ESUCAR", color = Color(0xFFE5B000), fontSize = 11.sp)
                     }
                 },
@@ -92,42 +93,77 @@ fun PantallaInicioDocente(navController: NavController) {
                 .padding(16.dp)
         ) {
             // Quick Actions Row
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Button(
-                    onClick = { navController.navigate("publicar_material") },
+                    onClick = {
+                        navController.navigate("publicar_material")
+                    },
                     modifier = Modifier
                         .weight(1f)
-                        .height(52.dp),
+                        .height(82.dp),
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = verde)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.AddCircle,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = verde
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Publicar Material", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.AddCircle,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        Text(
+                            text = "Publicar\nMaterial",
+                            fontSize = 12.sp,
+                            lineHeight = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
 
                 OutlinedButton(
-                    onClick = { navController.navigate("consultas_docente") },
+                    onClick = {
+                        navController.navigate("consultas_docente")
+                    },
                     modifier = Modifier
                         .weight(1f)
-                        .height(52.dp),
+                        .height(82.dp),
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = verde)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Inbox,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = verde
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Ver Consultas (4)", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Inbox,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        Text(
+                            text = "Ver\nConsultas (4)",
+                            fontSize = 12.sp,
+                            lineHeight = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
 
@@ -142,7 +178,9 @@ fun PantallaInicioDocente(navController: NavController) {
             )
 
             LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(bottom = 16.dp)
             ) {
                 items(asignaturasDocente) { asig ->
                     Card(
@@ -157,7 +195,10 @@ fun PantallaInicioDocente(navController: NavController) {
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                     Icon(
                                         imageVector = Icons.Outlined.School,
                                         contentDescription = null,

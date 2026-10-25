@@ -18,6 +18,8 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.example.esucar.database.DatabaseHelper
 import com.example.esucar.ui.components.PieInstitucional
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -57,9 +59,11 @@ fun PantallaResponderConsulta(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .background(Color(0xFFF2F4EF))
+                .verticalScroll(rememberScrollState())
                 .padding(16.dp)
         ) {
-            // Original Question Card
+
+        // Original Question Card
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),

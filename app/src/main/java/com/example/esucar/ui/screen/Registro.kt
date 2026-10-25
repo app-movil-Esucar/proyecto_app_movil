@@ -39,20 +39,15 @@ fun PantallaRegistro(navController: NavController? = null) {
 
     val context = LocalContext.current
     val databaseHelper = remember(context) { DatabaseHelper(context.applicationContext) }
-
-    var errores by remember { mutableStateOf(ErroresRegistro()) }
     var intentoRegistro by remember { mutableStateOf(false) }
-
-    fun actualizarErrores() {
-        if (intentoRegistro) {
-            errores = validarRegistro(
-                nombre = nombre,
-                correo = correo,
-                contrasena = contrasena,
-                confirmarContrasena = confirmarContrasena
-            )
-        }
-    }
+    val errores = validarRegistro(
+        nombre = nombre,
+        correo = correo,
+        contrasena = contrasena,
+        confirmarContrasena = confirmarContrasena,
+        tipoUsuario = tipoUsuario
+    )
+    var errorDuplicado by remember { mutableStateOf("") }
 
     val scope = rememberCoroutineScope()
     var guardando by remember { mutableStateOf(false) }
@@ -122,7 +117,6 @@ fun PantallaRegistro(navController: NavController? = null) {
                 value = nombre,
                 onValueChange = {
                     nombre = it
-                    actualizarErrores()
                 },
                 isError = intentoRegistro && errores.nombre.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth(),
@@ -143,17 +137,31 @@ fun PantallaRegistro(navController: NavController? = null) {
             }
             Spacer(modifier = Modifier.height(10.dp))
 
+
             // Correo electrónico
-            Text("Correo electrónico", fontSize = 12.sp, color = verde)
+            Text(
+                text = "Correo electrónico",
+                fontSize = 12.sp,
+                color = verde
+            )
             Spacer(modifier = Modifier.height(4.dp))
 
+            val correoPermitido = if (tipoUsuario == "Estudiante") {
+                "nombre.estudiante@esucar.cl"
+            } else {
+                "nombre.docente@esucar.cl"
+            }
             OutlinedTextField(
                 value = correo,
                 onValueChange = {
                     correo = it
-                    actualizarErrores()
+                    errorDuplicado = ""
                 },
-                isError = intentoRegistro && errores.correo.isNotEmpty(),
+                placeholder = {
+                    Text(correoPermitido)
+                },
+                isError = intentoRegistro &&
+                        (errores.correo.isNotEmpty() || errorDuplicado.isNotEmpty()),
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 shape = RoundedCornerShape(10.dp),
@@ -162,14 +170,26 @@ fun PantallaRegistro(navController: NavController? = null) {
                     unfocusedContainerColor = Color.White
                 )
             )
-            if (intentoRegistro && errores.correo.isNotEmpty()) {
+            // Indicación visible desde el principio
+            Text(
+                text = "Correo permitido: $correoPermitido",
+                fontSize = 11.sp,
+                color = Color.Gray
+            )
+            // Mostrar errores del correo
+            if (intentoRegistro &&
+                (errores.correo.isNotEmpty() || errorDuplicado.isNotEmpty())
+            ) {
                 Text(
-                    text = errores.correo,
+                    text = if (errores.correo.isNotEmpty()) {
+                        errores.correo
+                    } else {
+                        errorDuplicado
+                    },
                     color = MaterialTheme.colorScheme.error,
                     fontSize = 12.sp
                 )
             }
-
             Spacer(modifier = Modifier.height(10.dp))
 
             // Contraseña
@@ -180,7 +200,6 @@ fun PantallaRegistro(navController: NavController? = null) {
                 value = contrasena,
                 onValueChange = {
                     contrasena = it
-                    actualizarErrores()
                 },
                 isError = intentoRegistro && errores.contrasena.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth(),
@@ -210,7 +229,6 @@ fun PantallaRegistro(navController: NavController? = null) {
                 value = confirmarContrasena,
                 onValueChange = {
                     confirmarContrasena = it
-                    actualizarErrores()
                 },
                 isError = intentoRegistro && errores.confirmarContrasena.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth(),
@@ -236,12 +254,6 @@ fun PantallaRegistro(navController: NavController? = null) {
                 onClick = {
                     intentoRegistro = true
                     mensajeExito = ""
-                    errores = validarRegistro(
-                        nombre = nombre,
-                        correo = correo,
-                        contrasena = contrasena,
-                        confirmarContrasena = confirmarContrasena
-                    )
                     if (errores.esValido() && !guardando) {
                         guardando = true
 
@@ -250,19 +262,18 @@ fun PantallaRegistro(navController: NavController? = null) {
                                 val registrado = withContext(Dispatchers.IO) {
                                     databaseHelper.registrarUsuario(
                                         nombre = nombre,
-                                        correo = correo,
+                                        correo = correo.trim().lowercase(),
                                         contrasena = contrasena,
                                         perfil = tipoUsuario
                                     )
                                 }
                                 if (registrado) {
+                                    errorDuplicado = ""
                                     mensajeExito = "Cuenta creada correctamente"
                                     navController?.navigate("codigo_verificacion")
                                 } else {
                                     mensajeExito = ""
-                                    errores = errores.copy(
-                                        correo = "No se pudo registrar. Comprueba si el correo ya existe"
-                                    )
+                                    errorDuplicado = "No se pudo registrar. Comprueba si el correo ya existe"
                                 }
                             } catch (e: Exception) {
                                 android.util.Log.e("ESUCAR_REGISTRO", "Error al registrar usuario", e)
