@@ -168,7 +168,7 @@ fun AppNavigation() {
             )
         }
 
-        // ================= FLUTOS DOCENTE =================
+        // ================= DOCENTE =================
         //pantalla: INICIO DOCENTE
         composable("inicio_docente") {
             PantallaInicioDocente(navController)

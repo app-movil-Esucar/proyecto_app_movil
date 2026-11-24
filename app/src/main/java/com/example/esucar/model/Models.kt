@@ -6,7 +6,8 @@ data class LoginRequest(
 )
 
 data class DatosRegistro(
-    val nombre: String
+    val nombre: String,
+    val tipo_solicitado: String = "Estudiante"
 )
 
 data class RegistroRequest(
@@ -26,4 +27,41 @@ data class PerfilResponse(
     val nombre: String,
     val rol: String
 )
+
+data class ConsultaRequest(
+    val codigo_asignatura: String,
+    val asignatura: String,
+    val unidad: String?,
+    val material: String?,
+    val asunto: String,
+    val mensaje: String
+)
+
+data class ConsultaResponse(
+    val id: String,
+    val codigo_asignatura: String,
+    val asignatura: String,
+    val unidad: String?,
+    val material: String?,
+    val asunto: String,
+    val mensaje: String,
+    val estado: String,
+    val created_at: String
+)
+
+data class MensajeRequest(
+    val consulta_id: String,
+    val contenido: String
+)
+
+data class MensajeResponse(
+    val id: String,
+    val consulta_id: String,
+    val autor_id: String,
+    val contenido: String,
+    val created_at: String
+)
+
+
+
 

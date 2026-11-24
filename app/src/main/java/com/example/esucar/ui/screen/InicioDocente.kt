@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.example.esucar.ui.components.BarraNavegacionDocente
 import androidx.compose.ui.text.style.TextAlign
+import com.example.esucar.network.RetrofitClient
 
 data class AsignaturaDocente(
     val codigo: String,
@@ -63,6 +64,7 @@ fun PantallaInicioDocente(navController: NavController) {
                         )
                     }
                     IconButton(onClick = {
+                        RetrofitClient.tokenSesion = null
                         Toast.makeText(context, "Sesión cerrada correctamente", Toast.LENGTH_SHORT).show()
                         navController.navigate("acceso") {
                             popUpTo(0) { inclusive = true }

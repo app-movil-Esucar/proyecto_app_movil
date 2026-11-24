@@ -18,6 +18,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.example.esucar.database.DatabaseHelper
+import com.example.esucar.model.ConsultaRequest
+import com.example.esucar.network.RetrofitClient
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,6 +44,8 @@ fun PantallaNuevaConsulta(
     var desplegado by remember { mutableStateOf(false) }
     var asunto by remember { mutableStateOf("") }
     var mensaje by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    var enviando by remember { mutableStateOf(false) }
 
     val asignaturas = listOf(
         "Derecho Penal I",
@@ -155,19 +160,80 @@ fun PantallaNuevaConsulta(
 
             Button(
                 onClick = {
-                    val exito = databaseHelper.insertarConsulta(
-                        estudianteNombre = "Carabinero Alumno",
-                        codigoAsignatura = if (codigo.isNotEmpty()) codigo else "DER-101",
-                        pregunta = "$asunto: $mensaje"
-                    )
-                    if (exito) {
-                        Toast.makeText(context, "Consulta enviada exitosamente", Toast.LENGTH_SHORT).show()
-                        navController.navigate("consultas_estudiante")
+                    val token = RetrofitClient.tokenSesion
+                    if (token.isNullOrBlank()) {
+                        Toast.makeText(
+                            context,
+                            "Debes iniciar sesión nuevamente",
+                            Toast.LENGTH_SHORT
+                        ).show()
                     } else {
-                        Toast.makeText(context, "Error al guardar la consulta", Toast.LENGTH_SHORT).show()
+                        enviando = true
+                        val codigoSeleccionado = when (asignatura) {
+                            "Derecho Penal I" ->
+                                if (codigo == "DPE201" || codigo == "DER-101")
+                                    codigo else "DER-101"
+                            "Procedimientos Policiales" ->
+                                if (codigo == "GAP202" || codigo == "PRO-201")
+                                    codigo else "PRO-201"
+                            "Derechos Humanos" ->
+                                if (codigo == "DOI203" || codigo == "DDHH-102")
+                                    codigo else "DDHH-102"
+                            else -> codigo
+                        }
+                        scope.launch {
+                            try {
+                                val respuesta =
+                                    RetrofitClient.apiService.crearConsulta(
+                                        token = "Bearer $token",
+                                        request = ConsultaRequest(
+                                            codigo_asignatura = codigoSeleccionado,
+                                            asignatura = asignatura,
+                                            unidad = unidad.ifBlank { null },
+                                            material = material.ifBlank { null },
+                                            asunto = asunto.trim(),
+                                            mensaje = mensaje.trim()
+                                        )
+                                    )
+                                if (respuesta.isSuccessful) {
+                                    Toast.makeText(
+                                        context,
+                                        "Consulta guardada en Supabase",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                    asunto = ""
+                                    mensaje = ""
+                                } else {
+                                    android.util.Log.e(
+                                        "ESUCAR_CONSULTA",
+                                        "Error HTTP: ${respuesta.code()}"
+                                    )
+                                    Toast.makeText(
+                                        context,
+                                        "No se pudo enviar la consulta",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            } catch (e: Exception) {
+                                android.util.Log.e(
+                                    "ESUCAR_CONSULTA",
+                                    "Error al enviar la consulta",
+                                    e
+                                )
+                                Toast.makeText(
+                                    context,
+                                    "Error de conexión con Supabase",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            } finally {
+                                enviando = false
+                            }
+                        }
                     }
                 },
-                enabled = asignatura.isNotBlank() && asunto.isNotBlank() && mensaje.isNotBlank(),
+
+                enabled = asignatura.isNotBlank() && asunto.isNotBlank() && mensaje.isNotBlank() &&
+                        !enviando,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = verde)

@@ -1,6 +1,5 @@
 package com.example.esucar.ui.screen
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,24 +14,51 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
-import com.example.esucar.database.DatabaseHelper
 import com.example.esucar.ui.components.BarraNavegacionDocente
+import com.example.esucar.network.RetrofitClient
+import com.example.esucar.model.ConsultaResponse
+import androidx.compose.foundation.clickable
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PantallaConsultasRecibidas(navController: NavController) {
-    val context = LocalContext.current
-    val databaseHelper = remember(context) { DatabaseHelper(context.applicationContext) }
-
     val verde = Color(0xFF104D30)
     var filtroSeleccionado by remember { mutableStateOf("Pendientes") }
 
-    var consultas by remember { mutableStateOf(databaseHelper.obtenerConsultas()) }
+    var consultasOnline by remember {
+        mutableStateOf<List<ConsultaResponse>>(emptyList())
+    }
+    val consultas = consultasOnline
+
+    //obtiene los datos desde Supabase
+    LaunchedEffect(Unit) {
+        val token = RetrofitClient.tokenSesion
+        if (!token.isNullOrBlank()) {
+            try {
+                val respuesta = RetrofitClient.apiService.obtenerConsultas(
+                    "Bearer $token"
+                )
+                if (respuesta.isSuccessful) {
+                    consultasOnline = respuesta.body().orEmpty()
+                } else {
+                    android.util.Log.e(
+                        "ESUCAR_DOCENTE",
+                        "Error HTTP: ${respuesta.code()}"
+                    )
+                }
+            } catch (e: Exception) {
+                android.util.Log.e(
+                    "ESUCAR_DOCENTE",
+                    "Error al obtener consultas",
+                    e
+                )
+            }
+        }
+    }
 
     val consultasFiltradas = when (filtroSeleccionado) {
         "Pendientes" -> consultas.filter { it.estado == "Pendiente" }
@@ -105,14 +131,10 @@ fun PantallaConsultasRecibidas(navController: NavController) {
                 ) {
                     items(consultasFiltradas) { item ->
                         Card(
-                            onClick = {
-                                if (item.estado == "Respondida") {
-                                    navController.navigate("conversacion/${item.id}?perfil=Docente")
-                                } else {
+                            modifier = Modifier.fillMaxWidth()
+                                .clickable {
                                     navController.navigate("responder_consulta/${item.id}")
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
+                                },
                             shape = RoundedCornerShape(12.dp),
                             colors = CardDefaults.cardColors(containerColor = Color.White),
                             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
@@ -135,7 +157,7 @@ fun PantallaConsultasRecibidas(navController: NavController) {
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            text = item.estudianteNombre,
+                                            text = "Estudiante",
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 14.sp,
                                             color = verde
@@ -158,31 +180,13 @@ fun PantallaConsultasRecibidas(navController: NavController) {
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                             )
                                         }
-
-                                        IconButton(
-                                            onClick = {
-                                                val exito = databaseHelper.eliminarConsulta(item.id)
-                                                if (exito) {
-                                                    consultas = databaseHelper.obtenerConsultas()
-                                                    Toast.makeText(context, "Consulta eliminada de la base de datos", Toast.LENGTH_SHORT).show()
-                                                }
-                                            },
-                                            modifier = Modifier.size(28.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.Delete,
-                                                contentDescription = "Eliminar consulta",
-                                                tint = Color.Gray,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
                                     }
                                 }
 
                                 Spacer(modifier = Modifier.height(6.dp))
 
                                 Text(
-                                    text = "Asignatura: ${item.codigoAsignatura}",
+                                    text = "Asignatura: ${item.codigo_asignatura}",
                                     fontSize = 12.sp,
                                     color = Color(0xFFE5B000),
                                     fontWeight = FontWeight.SemiBold
@@ -191,7 +195,7 @@ fun PantallaConsultasRecibidas(navController: NavController) {
                                 Spacer(modifier = Modifier.height(4.dp))
 
                                 Text(
-                                    text = item.pregunta,
+                                    text = "${item.asunto}: ${item.mensaje}",
                                     fontSize = 13.sp,
                                     color = Color.DarkGray
                                 )
@@ -204,13 +208,13 @@ fun PantallaConsultasRecibidas(navController: NavController) {
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = item.fecha,
+                                        text = item.created_at.substringBefore("T"),
                                         fontSize = 11.sp,
                                         color = Color.Gray
                                     )
 
                                     Text(
-                                        text = if (item.estado == "Respondida") "Ver conversación →" else "Responder →",
+                                        text = if (item.estado == "Respondida") "Respondida" else "Pendiente de respuesta",
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = verde

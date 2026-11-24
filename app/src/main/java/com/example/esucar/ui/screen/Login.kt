@@ -274,6 +274,8 @@ fun PantallaLogin(navController: NavController) {
                                             // 4. Navegar según el rol de Supabase
                                             when (perfil?.rol) {
                                                 "Estudiante" -> {
+                                                    RetrofitClient.tokenSesion = token
+
                                                     navController.navigate("inicio_estudiante") {
                                                         popUpTo("portada") {
                                                             inclusive = false
@@ -281,11 +283,17 @@ fun PantallaLogin(navController: NavController) {
                                                     }
                                                 }
                                                 "Docente" -> {
+                                                    RetrofitClient.tokenSesion = token
+
                                                     navController.navigate("inicio_docente") {
                                                         popUpTo("portada") {
                                                             inclusive = false
                                                         }
                                                     }
+                                                }
+                                                "PendienteDocente" -> {
+                                                    mensajeError =
+                                                        "Tu cuenta docente tiene pendiente la autorización."
                                                 }
                                                 else -> {
                                                     mensajeError =
@@ -316,7 +324,7 @@ fun PantallaLogin(navController: NavController) {
                                     e
                                 )
                                 mensajeError =
-                                    "Error de conexión con Supabase"
+                                    "Error de conexión"
                             } finally {
                                 iniciandoSesion = false
                             }

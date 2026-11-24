@@ -256,48 +256,46 @@ fun PantallaRegistro(navController: NavController? = null) {
             Spacer(modifier = Modifier.height(20.dp))
 
             Button(
-
                 onClick = {
                     intentoRegistro = true
                     mensajeExito = ""
                     errorDuplicado = ""
                     if (errores.esValido() && !guardando) {
-                        if (tipoUsuario == "Docente") {
-                            errorDuplicado =
-                                "El registro de docentes requiere autorización."
-                        } else {
-                            guardando = true
-                            scope.launch {
-                                try {
-                                    val respuesta =
-                                        RetrofitClient.apiService.registrarUsuario(
-                                            RegistroRequest(
-                                                email = correo.trim().lowercase(),
-                                                password = contrasena,
-                                                data = DatosRegistro(
-                                                    nombre = nombre.trim()
-                                                )
+                        guardando = true
+                        scope.launch {
+                            try {
+                                val respuesta =
+                                    RetrofitClient.apiService.registrarUsuario(
+                                        RegistroRequest(
+                                            email = correo.trim().lowercase(),
+                                            password = contrasena,
+                                            data = DatosRegistro(
+                                                nombre = nombre.trim(),
+                                                tipo_solicitado = tipoUsuario
                                             )
                                         )
-                                    if (respuesta.isSuccessful) {
-                                        mensajeExito =
-                                            "Cuenta creada correctamente en Supabase"
-
-                                    } else {
-                                        errorDuplicado =
-                                            "No se pudo registrar. Comprueba si el correo ya existe."
-                                    }
-                                } catch (e: Exception) {
-                                    android.util.Log.e(
-                                        "ESUCAR_REGISTRO",
-                                        "Error al registrar usuario",
-                                        e
                                     )
+                                if (respuesta.isSuccessful) {
+                                    errorDuplicado = ""
+                                    mensajeExito = if (tipoUsuario == "Docente") {
+                                        "Solicitud registrada. Pendiente autorización docente."
+                                    } else {
+                                        "Cuenta creada correctamente "
+                                    }
+                                } else {
                                     errorDuplicado =
-                                        "No se pudo conectar con Supabase."
-                                } finally {
-                                    guardando = false
+                                        "No se pudo registrar. Comprueba si el correo ya existe."
                                 }
+                            } catch (e: Exception) {
+                                android.util.Log.e(
+                                    "ESUCAR_REGISTRO",
+                                    "Error al registrar usuario",
+                                    e
+                                )
+                                errorDuplicado =
+                                    "No se pudo registar."
+                            } finally {
+                                guardando = false
                             }
                         }
                     }

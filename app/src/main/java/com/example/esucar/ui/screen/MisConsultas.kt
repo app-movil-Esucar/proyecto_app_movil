@@ -9,25 +9,51 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
-import com.example.esucar.database.DatabaseHelper
 import com.example.esucar.ui.components.BarraNavegacionEstudiante
+import com.example.esucar.network.RetrofitClient
+import com.example.esucar.model.ConsultaResponse
+import androidx.compose.foundation.clickable
 
 @Composable
 fun PantallaMisConsultas(navController: NavController) {
-    val context = LocalContext.current
-    val databaseHelper = remember(context) { DatabaseHelper(context.applicationContext) }
-
     val verde = Color(0xFF104D30)
     val fondo = Color(0xFFF1F3F0)
     var filtro by remember { mutableStateOf("Todas") }
 
-    val consultas = remember { databaseHelper.obtenerConsultas() }
+    var consultasOnline by remember {
+        mutableStateOf<List<ConsultaResponse>>(emptyList())
+    }
+    val consultas = consultasOnline
 
+    LaunchedEffect(Unit) {
+        val token = RetrofitClient.tokenSesion
+
+        if (!token.isNullOrBlank()) {
+            try {
+                val respuesta = RetrofitClient.apiService.obtenerConsultas(
+                    "Bearer $token"
+                )
+                if (respuesta.isSuccessful) {
+                    consultasOnline = respuesta.body().orEmpty()
+                } else {
+                    android.util.Log.e(
+                        "ESUCAR_CONSULTAS",
+                        "Error HTTP: ${respuesta.code()}"
+                    )
+                }
+            } catch (e: Exception) {
+                android.util.Log.e(
+                    "ESUCAR_CONSULTAS",
+                    "Error al obtener consultas",
+                    e
+                )
+            }
+        }
+    }
     val consultasFiltradas = consultas.filter { c ->
         when (filtro) {
             "Sin respuesta" -> c.estado == "Pendiente"
@@ -103,12 +129,14 @@ fun PantallaMisConsultas(navController: NavController) {
             } else {
                 consultasFiltradas.forEach { consulta ->
                     Card(
-                        onClick = {
-                            navController.navigate("conversacion/${consulta.id}?perfil=Estudiante")
-                        },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 10.dp),
+                            .padding(bottom = 10.dp)
+                            .clickable {
+                                navController.navigate(
+                                    "conversacion/${consulta.id}?perfil=Estudiante"
+                                )
+                            },
                         shape = RoundedCornerShape(12.dp),
                         colors = CardDefaults.cardColors(containerColor = Color.White)
                     ) {
@@ -118,13 +146,13 @@ fun PantallaMisConsultas(navController: NavController) {
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = "Asignatura: ${consulta.codigoAsignatura}",
+                                    text = "Asignatura: ${consulta.codigo_asignatura}",
                                     fontSize = 11.sp,
                                     color = verde,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = consulta.fecha,
+                                    text = consulta.created_at.substringBefore("T"),
                                     fontSize = 10.sp,
                                     color = Color.Gray
                                 )
@@ -133,20 +161,11 @@ fun PantallaMisConsultas(navController: NavController) {
                             Spacer(modifier = Modifier.height(6.dp))
 
                             Text(
-                                text = consulta.pregunta,
+                                text = "${consulta.asunto}: ${consulta.mensaje}",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.DarkGray
                             )
-
-                            if (consulta.respuesta != null) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    text = "Respuesta del profesor: ${consulta.respuesta}",
-                                    fontSize = 12.sp,
-                                    color = Color(0xFF2E7D32)
-                                )
-                            }
 
                             Spacer(modifier = Modifier.height(10.dp))
 

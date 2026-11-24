@@ -20,6 +20,7 @@ import com.example.esucar.ui.components.BarraNavegacionEstudiante
 import com.example.esucar.ui.components.EncabezadoEstudiante
 import com.example.esucar.ui.components.TarjetaAsignatura
 import com.example.esucar.ui.components.TarjetaAvanceSemestre
+import com.example.esucar.network.RetrofitClient
 
 @Composable
 fun PantallaInicioEstudiante(navController: NavController) {
@@ -51,6 +52,10 @@ fun PantallaInicioEstudiante(navController: NavController) {
                 nombre = "Carabinero Alumno",
                 onNotificaciones = { navController.navigate("notificaciones") },
                 onCerrarSesion = {
+
+                    // Eliminar el token del estudiante
+                    RetrofitClient.tokenSesion = null
+
                     Toast.makeText(context, "Sesión cerrada correctamente", Toast.LENGTH_SHORT).show()
                     navController.navigate("acceso") {
                         popUpTo(0) { inclusive = true }
