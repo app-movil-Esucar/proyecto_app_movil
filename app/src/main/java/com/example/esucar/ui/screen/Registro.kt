@@ -29,6 +29,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+import com.example.esucar.model.DatosRegistro
+import com.example.esucar.model.RegistroRequest
+import com.example.esucar.network.RetrofitClient
+
+
 @Composable
 fun PantallaRegistro(navController: NavController? = null) {
     var tipoUsuario by remember { mutableStateOf("Estudiante") }
@@ -251,39 +256,53 @@ fun PantallaRegistro(navController: NavController? = null) {
             Spacer(modifier = Modifier.height(20.dp))
 
             Button(
+
                 onClick = {
                     intentoRegistro = true
                     mensajeExito = ""
+                    errorDuplicado = ""
                     if (errores.esValido() && !guardando) {
-                        guardando = true
+                        if (tipoUsuario == "Docente") {
+                            errorDuplicado =
+                                "El registro de docentes requiere autorización."
+                        } else {
+                            guardando = true
+                            scope.launch {
+                                try {
+                                    val respuesta =
+                                        RetrofitClient.apiService.registrarUsuario(
+                                            RegistroRequest(
+                                                email = correo.trim().lowercase(),
+                                                password = contrasena,
+                                                data = DatosRegistro(
+                                                    nombre = nombre.trim()
+                                                )
+                                            )
+                                        )
+                                    if (respuesta.isSuccessful) {
+                                        mensajeExito =
+                                            "Cuenta creada correctamente en Supabase"
 
-                        scope.launch {
-                            try {
-                                val registrado = withContext(Dispatchers.IO) {
-                                    databaseHelper.registrarUsuario(
-                                        nombre = nombre,
-                                        correo = correo.trim().lowercase(),
-                                        contrasena = contrasena,
-                                        perfil = tipoUsuario
+                                    } else {
+                                        errorDuplicado =
+                                            "No se pudo registrar. Comprueba si el correo ya existe."
+                                    }
+                                } catch (e: Exception) {
+                                    android.util.Log.e(
+                                        "ESUCAR_REGISTRO",
+                                        "Error al registrar usuario",
+                                        e
                                     )
+                                    errorDuplicado =
+                                        "No se pudo conectar con Supabase."
+                                } finally {
+                                    guardando = false
                                 }
-                                if (registrado) {
-                                    errorDuplicado = ""
-                                    mensajeExito = "Cuenta creada correctamente"
-                                    navController?.navigate("codigo_verificacion")
-                                } else {
-                                    mensajeExito = ""
-                                    errorDuplicado = "No se pudo registrar. Comprueba si el correo ya existe"
-                                }
-                            } catch (e: Exception) {
-                                android.util.Log.e("ESUCAR_REGISTRO", "Error al registrar usuario", e)
-                                mensajeExito = "No se pudo completar el registro"
-                            } finally {
-                                guardando = false
                             }
                         }
                     }
                 },
+
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(55.dp),

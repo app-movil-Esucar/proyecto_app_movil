@@ -27,6 +27,8 @@ import com.example.esucar.ui.components.PieInstitucional
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.example.esucar.model.LoginRequest
+import com.example.esucar.network.RetrofitClient
 
 @Composable
 fun PantallaLogin(navController: NavController) {
@@ -240,45 +242,81 @@ fun PantallaLogin(navController: NavController) {
 
             // Botón Ingresar
             Button(
+
                 onClick = {
                     mensajeError = ""
                     if (usuarioInstitucional.isBlank() || contrasena.isBlank()) {
                         mensajeError = "Debes ingresar tu correo y contraseña"
                     } else if (!iniciandoSesion) {
                         iniciandoSesion = true
-                        val correoIngresado = usuarioInstitucional.trim()
+                        val correoIngresado = usuarioInstitucional.trim().lowercase()
                         val contrasenaIngresada = contrasena
                         scope.launch {
                             try {
-                                val usuario = withContext(Dispatchers.IO) {
-                                    databaseHelper.iniciarSesion(
-                                        correo = correoIngresado,
-                                        contrasena = contrasenaIngresada
+                                // 1. Iniciar sesión en Supabase Auth
+                                val respuestaLogin = RetrofitClient.apiService.login(
+                                    LoginRequest(
+                                        email = correoIngresado,
+                                        password = contrasenaIngresada
                                     )
-                                }
-                                if (usuario != null) {
-                                    mensajeError = ""
-                                    when (usuario.perfil) {
-                                        "Estudiante" -> {
-                                            navController.navigate("inicio_estudiante") {
-                                                popUpTo("portada") { inclusive = false }
+                                )
+                                if (respuestaLogin.isSuccessful) {
+                                    // 2. Obtener el token de acceso
+                                    val token = respuestaLogin.body()?.access_token
+                                    if (!token.isNullOrBlank()) {
+                                        // 3. Consultar el perfil en PostgreSQL
+                                        val respuestaPerfil =
+                                            RetrofitClient.apiService.obtenerPerfil(
+                                                "Bearer $token"
+                                            )
+                                        if (respuestaPerfil.isSuccessful) {
+                                            val perfil = respuestaPerfil.body()?.firstOrNull()
+                                            // 4. Navegar según el rol de Supabase
+                                            when (perfil?.rol) {
+                                                "Estudiante" -> {
+                                                    navController.navigate("inicio_estudiante") {
+                                                        popUpTo("portada") {
+                                                            inclusive = false
+                                                        }
+                                                    }
+                                                }
+                                                "Docente" -> {
+                                                    navController.navigate("inicio_docente") {
+                                                        popUpTo("portada") {
+                                                            inclusive = false
+                                                        }
+                                                    }
+                                                }
+                                                else -> {
+                                                    mensajeError =
+                                                        "No se pudo identificar tu perfil"
+                                                }
                                             }
+                                        } else {
+                                            mensajeError =
+                                                "No se pudo consultar el perfil del usuario"
                                         }
-                                        "Docente" -> {
-                                            navController.navigate("inicio_docente") {
-                                                popUpTo("portada") { inclusive = false }
-                                            }
-                                        }
-                                        else -> {
-                                            navController.navigate("inicio_estudiante")
-                                        }
+                                    } else {
+                                        mensajeError =
+                                            "No se recibió el token de acceso"
                                     }
+
                                 } else {
-                                    mensajeError = "Correo o contraseña incorrectos"
+                                    android.util.Log.e(
+                                        "ESUCAR_LOGIN",
+                                        "HTTP ${respuestaLogin.code()} - ${respuestaLogin.errorBody()?.string()}"
+                                    )
+
+                                    mensajeError = "No se pudo iniciar sesión. Revisaremos el error."
                                 }
                             } catch (e: Exception) {
-                                android.util.Log.e("ESUCAR_LOGIN", "Error al iniciar sesión", e)
-                                mensajeError = "No se pudo iniciar sesión"
+                                android.util.Log.e(
+                                    "ESUCAR_LOGIN",
+                                    "Error al iniciar sesión",
+                                    e
+                                )
+                                mensajeError =
+                                    "Error de conexión con Supabase"
                             } finally {
                                 iniciandoSesion = false
                             }
