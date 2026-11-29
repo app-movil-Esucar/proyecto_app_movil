@@ -26,7 +26,9 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.example.esucar.database.DatabaseHelper
 import com.example.esucar.model.MaterialEstudio
-import com.example.esucar.ui.components.PieInstitucional
+import com.example.esucar.ui.components.BarraNavegacionEstudiante
+import com.example.esucar.ui.navegacion.navegarATab
+import com.example.esucar.utils.Conectividad
 import com.example.esucar.utils.FileDownloader
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -35,6 +37,8 @@ fun PantallaSinConexion(navController: NavController) {
     val context = LocalContext.current
     val databaseHelper = remember(context) { DatabaseHelper(context.applicationContext) }
     val verde = Color(0xFF104D30)
+
+    var hayConexion by remember { mutableStateOf(Conectividad.hayConexion(context)) }
 
     val materialesBD = remember {
         mutableStateListOf<MaterialEstudio>().apply {
@@ -82,7 +86,12 @@ fun PantallaSinConexion(navController: NavController) {
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = verde)
             )
         },
-        bottomBar = { PieInstitucional() }
+        bottomBar = {
+            BarraNavegacionEstudiante(
+                seleccionada = "sin_conexion",
+                onSeleccionar = { ruta -> navController.navegarATab(ruta, "inicio_estudiante") }
+            )
+        }
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -96,15 +105,15 @@ fun PantallaSinConexion(navController: NavController) {
 
             Icon(
                 imageVector = Icons.Outlined.SignalWifiOff,
-                contentDescription = "Sin Conexión",
-                tint = Color(0xFFE85D18),
+                contentDescription = if (hayConexion) "Con conexión" else "Sin Conexión",
+                tint = if (hayConexion) verde else Color(0xFFE85D18),
                 modifier = Modifier.size(56.dp)
             )
 
             Spacer(modifier = Modifier.height(10.dp))
 
             Text(
-                text = "Sin Conexión a Internet",
+                text = if (hayConexion) "Materiales Offline" else "Sin Conexión a Internet",
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = verde
@@ -113,7 +122,10 @@ fun PantallaSinConexion(navController: NavController) {
             Spacer(modifier = Modifier.height(6.dp))
 
             Text(
-                text = "Estás trabajando en modo fuera de línea. Puedes consultar tus documentos guardados en almacenamiento local sin conectarte a la base de datos.",
+                text = if (hayConexion)
+                    "Tienes conexión a Internet. Aquí puedes revisar los documentos que ya guardaste en este dispositivo para leerlos sin conectarte."
+                else
+                    "Estás trabajando en modo fuera de línea. Puedes consultar tus documentos guardados en almacenamiento local sin conectarte a la base de datos.",
                 fontSize = 12.sp,
                 color = Color.Gray,
                 textAlign = TextAlign.Center
@@ -123,12 +135,14 @@ fun PantallaSinConexion(navController: NavController) {
 
             Button(
                 onClick = {
-                    Toast.makeText(context, "Verificando conexión...", Toast.LENGTH_SHORT).show()
+                    hayConexion = Conectividad.hayConexion(context)
+                    val mensaje = if (hayConexion) "Conexión detectada" else "Sigues sin conexión a Internet"
+                    Toast.makeText(context, mensaje, Toast.LENGTH_SHORT).show()
                 },
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = verde)
             ) {
-                Text("Reintentar Conexión", color = Color.White)
+                Text("Verificar Conexión", color = Color.White)
             }
 
             Spacer(modifier = Modifier.height(20.dp))

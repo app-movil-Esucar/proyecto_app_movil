@@ -23,7 +23,11 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.example.esucar.data.MaterialRepository
 import com.example.esucar.database.DatabaseHelper
+import com.example.esucar.network.RetrofitClient
 import com.example.esucar.ui.components.PieInstitucional
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -33,6 +37,7 @@ fun PantallaMaterialesPorUnidad(
 ) {
     val context = LocalContext.current
     val databaseHelper = remember(context) { DatabaseHelper(context.applicationContext) }
+    val scope = rememberCoroutineScope()
 
     val verde = Color(0xFF104D30)
 
@@ -42,7 +47,7 @@ fun PantallaMaterialesPorUnidad(
 
     // Sincronizar catálogo remoto desde Supabase en la vista de materiales
     LaunchedEffect(codigo) {
-        MaterialRepository.sincronizarMateriales(databaseHelper, codigo)
+        MaterialRepository.sincronizarMateriales(context, databaseHelper, codigo)
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
             materialesBD.clear()
             materialesBD.addAll(databaseHelper.obtenerMaterialesPorAsignatura(codigo))
@@ -156,11 +161,29 @@ fun PantallaMaterialesPorUnidad(
 
                                 IconButton(
                                     onClick = {
-                                        val exito = databaseHelper.eliminarMaterial(item.id)
-                                        if (exito) {
-                                            materialesBD.remove(item)
-                                            Toast.makeText(context, "Material eliminado de la base de datos", Toast.LENGTH_SHORT).show()
-                                        } else {
+                                        scope.launch {
+                                            // Si el material está publicado en Supabase, hay que borrarlo
+                                            // allá primero: de lo contrario, la próxima sincronización lo
+                                            // vuelve a traer y reaparece en la lista.
+                                            if (item.idRemoto > 0) {
+                                                val tokenHeader = "Bearer ${RetrofitClient.tokenSesion ?: RetrofitClient.API_KEY}"
+                                                val exitoRemoto = withContext(Dispatchers.IO) {
+                                                    try {
+                                                        val resp = RetrofitClient.apiService.eliminarMaterialRemoto(
+                                                            tokenHeader, "eq.${item.idRemoto}"
+                                                        )
+                                                        resp.isSuccessful
+                                                    } catch (e: Exception) {
+                                                        android.util.Log.e("ESUCAR_DB", "Excepción al eliminar material remoto", e)
+                                                        false
+                                                    }
+                                                }
+                                                if (!exitoRemoto) {
+                                                    Toast.makeText(context, "No se pudo eliminar el material en el servidor. Intenta nuevamente.", Toast.LENGTH_LONG).show()
+                                                    return@launch
+                                                }
+                                            }
+                                            withContext(Dispatchers.IO) { databaseHelper.eliminarMaterial(item.id) }
                                             materialesBD.remove(item)
                                             Toast.makeText(context, "Material eliminado", Toast.LENGTH_SHORT).show()
                                         }

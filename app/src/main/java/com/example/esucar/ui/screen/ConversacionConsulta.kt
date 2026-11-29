@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.example.esucar.ui.components.BarraNavegacionDocente
 import com.example.esucar.ui.components.BarraNavegacionEstudiante
+import com.example.esucar.ui.navegacion.navegarATab
 import com.example.esucar.model.ConsultaResponse
 import com.example.esucar.model.MensajeResponse
 import com.example.esucar.network.RetrofitClient
@@ -104,7 +105,14 @@ fun PantallaConversacionConsulta(
             TopAppBar(
                 title = {
                     Column {
-                        Text("Consulta #$consultaId", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = consultaOnline?.asunto?.takeIf { it.isNotBlank() } ?: "Consulta",
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
                         Text(
                             text = "Asignatura: ${consultaOnline?.codigo_asignatura ?: "Cargando..."} • $perfilUsuario",
                             color = Color.White.copy(alpha = 0.8f),
@@ -144,12 +152,12 @@ fun PantallaConversacionConsulta(
             if (perfilUsuario == "Docente") {
                 BarraNavegacionDocente(
                     seleccionada = "consultas_docente",
-                    onSeleccionar = { ruta -> navController.navigate(ruta) }
+                    onSeleccionar = { ruta -> navController.navegarATab(ruta, "inicio_docente") }
                 )
             } else {
                 BarraNavegacionEstudiante(
                     seleccionada = "consultas_estudiante",
-                    onSeleccionar = { ruta -> navController.navigate(ruta) }
+                    onSeleccionar = { ruta -> navController.navegarATab(ruta, "inicio_estudiante") }
                 )
             }
         }

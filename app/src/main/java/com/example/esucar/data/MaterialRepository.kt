@@ -1,7 +1,9 @@
 package com.example.esucar.data
 
+import android.content.Context
 import com.example.esucar.database.DatabaseHelper
 import com.example.esucar.network.RetrofitClient
+import com.example.esucar.utils.Conectividad
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -23,8 +25,11 @@ object MaterialRepository {
      *         o Result.failure con el motivo (código HTTP o excepción) si la
      *         sincronización no pudo completarse.
      */
-    suspend fun sincronizarMateriales(db: DatabaseHelper, codigo: String): Result<Int> =
+    suspend fun sincronizarMateriales(context: Context, db: DatabaseHelper, codigo: String): Result<Int> =
         withContext(Dispatchers.IO) {
+            if (!Conectividad.hayConexion(context)) {
+                return@withContext Result.failure(Exception("Sin conexión a Internet"))
+            }
             try {
                 val tokenAuth = RetrofitClient.tokenSesion ?: RetrofitClient.API_KEY
                 val respuesta = RetrofitClient.apiService.obtenerMaterialesRemotos("Bearer $tokenAuth")
@@ -47,7 +52,7 @@ object MaterialRepository {
                     val esMismaAsignatura = codigo.isBlank() || mat.codigo_asignatura.equals(codigo, ignoreCase = true)
                     if (!esMismaAsignatura) continue
 
-                    val id = db.insertarMaterial(mat.codigo_asignatura, mat.unidad, mat.nombre, tipoMat, url)
+                    val id = db.insertarMaterial(mat.codigo_asignatura, mat.unidad, mat.nombre, tipoMat, url, mat.id.toInt())
                     if (url.isNotBlank() && id > 0) {
                         db.actualizarUrlRemota(id, url)
                     }

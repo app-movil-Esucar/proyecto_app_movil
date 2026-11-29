@@ -20,7 +20,7 @@ import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
 class DatabaseHelper(context: Context) :
-    SQLiteOpenHelper(context, "esucar.db", null, 5) {
+    SQLiteOpenHelper(context, "esucar.db", null, 6) {
 
     override fun onCreate(db: SQLiteDatabase) {
         // 1. Tabla Usuarios
@@ -61,7 +61,8 @@ class DatabaseHelper(context: Context) :
                 url_remota TEXT DEFAULT '',
                 ruta_local TEXT DEFAULT '',
                 es_descargado INTEGER DEFAULT 0,
-                sin_archivo INTEGER DEFAULT 0
+                sin_archivo INTEGER DEFAULT 0,
+                id_remoto INTEGER DEFAULT 0
             )
         """.trimIndent())
 
@@ -118,12 +119,14 @@ class DatabaseHelper(context: Context) :
             put("perfil", "Docente")
         })
 
-        // Asignaturas iniciales
+        // Asignaturas iniciales (deben coincidir con la tabla `asignaturas` real de Supabase:
+        // antes había una "TAC-301 Tácticas Policiales" inventada que no existe en el backend
+        // y que además duplicaba las asignaturas al sincronizar, en vez de la real DOI-203).
         val listaAsignaturas = listOf(
             Asignatura("DER-101", "Derecho Penal I", "Jurídica", "Prof. Juan Ramírez", 1, 4, 3, 75),
             Asignatura("PRO-201", "Procedimientos Policiales", "Operativa", "Prof. Carlos Mendoza", 2, 4, 2, 50),
             Asignatura("DDHH-102", "Derechos Humanos", "Jurídica", "Prof. Ana María Silva", 1, 3, 3, 100),
-            Asignatura("TAC-301", "Tácticas Policiales", "Operativa", "Prof. Roberto Gómez", 3, 3, 1, 33)
+            Asignatura("DOI-203", "Doctrina Institucional", "Institucional", "Prof. Roberto Gómez", 1, 4, 1, 25)
         )
 
         for (asig in listaAsignaturas) {
@@ -412,6 +415,7 @@ class DatabaseHelper(context: Context) :
         val rutaIdx = cursor.getColumnIndex("ruta_local")
         val descIdx = cursor.getColumnIndex("es_descargado")
         val sinArchivoIdx = cursor.getColumnIndex("sin_archivo")
+        val idRemotoIdx = cursor.getColumnIndex("id_remoto")
 
         return MaterialEstudio(
             id = cursor.getInt(cursor.getColumnIndexOrThrow("id")),
@@ -424,7 +428,8 @@ class DatabaseHelper(context: Context) :
             urlRemota = if (urlIdx != -1) cursor.getString(urlIdx) ?: "" else "",
             rutaLocal = if (rutaIdx != -1) cursor.getString(rutaIdx) ?: "" else "",
             esDescargado = if (descIdx != -1) cursor.getInt(descIdx) == 1 else false,
-            sinArchivo = if (sinArchivoIdx != -1) cursor.getInt(sinArchivoIdx) == 1 else false
+            sinArchivo = if (sinArchivoIdx != -1) cursor.getInt(sinArchivoIdx) == 1 else false,
+            idRemoto = if (idRemotoIdx != -1) cursor.getInt(idRemotoIdx) else 0
         )
     }
 
@@ -515,7 +520,8 @@ class DatabaseHelper(context: Context) :
         unidad: String,
         nombre: String,
         tipo: String,
-        urlRemota: String = ""
+        urlRemota: String = "",
+        idRemoto: Int = 0
     ): Int {
         val db = writableDatabase
         val existente = db.query(
@@ -526,7 +532,18 @@ class DatabaseHelper(context: Context) :
         )
         existente.use {
             if (it.moveToFirst()) {
-                return it.getInt(it.getColumnIndexOrThrow("id"))
+                val idExistente = it.getInt(it.getColumnIndexOrThrow("id"))
+                // Si la fila existente aún no tenía id_remoto (p. ej. filas creadas antes de
+                // esta migración), se completa ahora para que el borrado remoto funcione.
+                if (idRemoto > 0) {
+                    db.update(
+                        "materiales",
+                        ContentValues().apply { put("id_remoto", idRemoto) },
+                        "id = ? AND id_remoto = 0",
+                        arrayOf(idExistente.toString())
+                    )
+                }
+                return idExistente
             }
         }
 
@@ -540,6 +557,7 @@ class DatabaseHelper(context: Context) :
             put("url_remota", urlRemota)
             put("ruta_local", "")
             put("es_descargado", 0)
+            put("id_remoto", idRemoto)
         }
         return db.insert("materiales", null, datos).toInt()
     }
@@ -547,6 +565,18 @@ class DatabaseHelper(context: Context) :
     fun eliminarMaterial(id: Int): Boolean {
         val db = writableDatabase
         val filas = db.delete("materiales", "id = ?", arrayOf(id.toString()))
+        return filas > 0
+    }
+
+    /**
+     * Marca un material como leído al abrirlo correctamente en el visor. Es la base del
+     * progreso real por estudiante: ProgresoRepository cuenta cuántos materiales de cada
+     * asignatura tienen este estado para calcular el porcentaje.
+     */
+    fun marcarMaterialComoLeido(id: Int): Boolean {
+        val db = writableDatabase
+        val datos = ContentValues().apply { put("estado", "Leído") }
+        val filas = db.update("materiales", datos, "id = ?", arrayOf(id.toString()))
         return filas > 0
     }
 

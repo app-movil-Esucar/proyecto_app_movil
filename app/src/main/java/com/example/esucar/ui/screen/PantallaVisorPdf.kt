@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import com.example.esucar.data.ProgresoRepository
 import com.example.esucar.database.DatabaseHelper
 import com.example.esucar.utils.FileDownloader
 import kotlinx.coroutines.Dispatchers
@@ -134,6 +135,15 @@ fun PantallaVisorPdf(
                 pdfRenderer = renderer
                 totalPaginas = renderer.pageCount
                 cargando = false
+
+                // El documento se abrió correctamente: cuenta como leído para el progreso real
+                // del estudiante. No bloquea la UI ni falla la apertura si no hay sesión o conexión.
+                if (mat != null) {
+                    withContext(Dispatchers.IO) {
+                        databaseHelper.marcarMaterialComoLeido(mat.id)
+                    }
+                    ProgresoRepository.recalcularYSubir(context, databaseHelper, mat.codigoAsignatura)
+                }
             } else {
                 cargando = false
                 if (errorMensaje == null) errorMensaje = "No se encontró el archivo para visualización"

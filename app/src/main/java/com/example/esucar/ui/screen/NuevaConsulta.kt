@@ -17,10 +17,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import com.example.esucar.data.AsignaturaRepository
 import com.example.esucar.database.DatabaseHelper
+import com.example.esucar.model.Asignatura
 import com.example.esucar.model.ConsultaRequest
 import com.example.esucar.network.RetrofitClient
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -34,24 +38,33 @@ fun PantallaNuevaConsulta(
     val context = LocalContext.current
     val databaseHelper = remember(context) { DatabaseHelper(context.applicationContext) }
 
-    val nombreAsignatura = when (codigo) {
-        "DPE201", "DER-101" -> "Derecho Penal I"
-        "GAP202", "PRO-201" -> "Procedimientos Policiales"
-        "DOI203", "DDHH-102" -> "Derechos Humanos"
-        else -> "Derecho Penal I"
+    // Catálogo real de asignaturas (reemplaza la lista fija de 3 nombres, que no incluía
+    // Doctrina Institucional y usaba un when(codigo) para adivinar el código remitido).
+    val asignaturasBD = remember {
+        mutableStateListOf<Asignatura>().apply { addAll(databaseHelper.obtenerAsignaturas()) }
     }
-    var asignatura by remember(codigo) { mutableStateOf(nombreAsignatura) }
+    var asignaturaSeleccionada by remember {
+        mutableStateOf(
+            asignaturasBD.firstOrNull { it.codigo.equals(codigo, ignoreCase = true) }
+                ?: asignaturasBD.firstOrNull()
+        )
+    }
     var desplegado by remember { mutableStateOf(false) }
     var asunto by remember { mutableStateOf("") }
     var mensaje by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     var enviando by remember { mutableStateOf(false) }
 
-    val asignaturas = listOf(
-        "Derecho Penal I",
-        "Procedimientos Policiales",
-        "Derechos Humanos"
-    )
+    LaunchedEffect(Unit) {
+        AsignaturaRepository.sincronizarAsignaturas(context, databaseHelper)
+        val actualizadas = withContext(Dispatchers.IO) { databaseHelper.obtenerAsignaturas() }
+        asignaturasBD.clear()
+        asignaturasBD.addAll(actualizadas)
+        if (asignaturaSeleccionada == null) {
+            asignaturaSeleccionada = actualizadas.firstOrNull { it.codigo.equals(codigo, ignoreCase = true) }
+                ?: actualizadas.firstOrNull()
+        }
+    }
 
     Scaffold(
         containerColor = Color(0xFFF1F3F0)
@@ -112,7 +125,7 @@ fun PantallaNuevaConsulta(
                 onExpandedChange = { desplegado = it }
             ) {
                 OutlinedTextField(
-                    value = asignatura,
+                    value = asignaturaSeleccionada?.nombre ?: "",
                     onValueChange = {},
                     readOnly = true,
                     label = { Text("Asignatura") },
@@ -126,11 +139,11 @@ fun PantallaNuevaConsulta(
                     expanded = desplegado,
                     onDismissRequest = { desplegado = false }
                 ) {
-                    asignaturas.forEach { opcion ->
+                    asignaturasBD.forEach { opcion ->
                         DropdownMenuItem(
-                            text = { Text(opcion) },
+                            text = { Text(opcion.nombre) },
                             onClick = {
-                                asignatura = opcion
+                                asignaturaSeleccionada = opcion
                                 desplegado = false
                             }
                         )
@@ -169,18 +182,8 @@ fun PantallaNuevaConsulta(
                         ).show()
                     } else {
                         enviando = true
-                        val codigoSeleccionado = when (asignatura) {
-                            "Derecho Penal I" ->
-                                if (codigo == "DPE201" || codigo == "DER-101")
-                                    codigo else "DER-101"
-                            "Procedimientos Policiales" ->
-                                if (codigo == "GAP202" || codigo == "PRO-201")
-                                    codigo else "PRO-201"
-                            "Derechos Humanos" ->
-                                if (codigo == "DOI203" || codigo == "DDHH-102")
-                                    codigo else "DDHH-102"
-                            else -> codigo
-                        }
+                        val codigoSeleccionado = asignaturaSeleccionada?.codigo ?: codigo
+                        val nombreAsignaturaSeleccionada = asignaturaSeleccionada?.nombre ?: ""
                         scope.launch {
                             try {
                                 val respuesta =
@@ -188,7 +191,7 @@ fun PantallaNuevaConsulta(
                                         token = "Bearer $token",
                                         request = ConsultaRequest(
                                             codigo_asignatura = codigoSeleccionado,
-                                            asignatura = asignatura,
+                                            asignatura = nombreAsignaturaSeleccionada,
                                             unidad = unidad.ifBlank { null },
                                             material = material.ifBlank { null },
                                             asunto = asunto.trim(),
@@ -232,7 +235,7 @@ fun PantallaNuevaConsulta(
                     }
                 },
 
-                enabled = asignatura.isNotBlank() && asunto.isNotBlank() && mensaje.isNotBlank() &&
+                enabled = asignaturaSeleccionada != null && asunto.isNotBlank() && mensaje.isNotBlank() &&
                         !enviando,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(10.dp),

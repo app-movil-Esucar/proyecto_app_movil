@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.example.esucar.ui.components.BarraNavegacionEstudiante
+import com.example.esucar.ui.navegacion.navegarATab
 import com.example.esucar.network.RetrofitClient
 import com.example.esucar.model.ConsultaResponse
 import androidx.compose.foundation.clickable
@@ -67,7 +68,7 @@ fun PantallaMisConsultas(navController: NavController) {
         bottomBar = {
             BarraNavegacionEstudiante(
                 seleccionada = "consultas_estudiante",
-                onSeleccionar = { destino -> navController.navigate(destino) }
+                onSeleccionar = { destino -> navController.navegarATab(destino, "inicio_estudiante") }
             )
         }
     ) { paddingValues ->

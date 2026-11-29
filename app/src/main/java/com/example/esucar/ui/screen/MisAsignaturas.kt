@@ -14,12 +14,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import com.example.esucar.data.AsignaturaRepository
 import com.example.esucar.database.DatabaseHelper
 import com.example.esucar.ui.components.BarraNavegacionEstudiante
+import com.example.esucar.ui.navegacion.navegarATab
 import com.example.esucar.ui.components.TarjetaAsignatura
 
 import com.example.esucar.model.Asignatura
-import com.example.esucar.network.RetrofitClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -41,34 +42,10 @@ fun PantallaMisAsignaturas(navController: NavController) {
 
     // Sincronizar catálogo de asignaturas desde Supabase PostgreSQL
     LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) {
-            try {
-                val tokenAuth = RetrofitClient.tokenSesion ?: RetrofitClient.API_KEY
-                val respuesta = RetrofitClient.apiService.obtenerAsignaturasRemotas("Bearer $tokenAuth")
-                if (respuesta.isSuccessful) {
-                    val remotos = respuesta.body() ?: emptyList()
-                    for (asig in remotos) {
-                        databaseHelper.insertarAsignatura(
-                            Asignatura(
-                                codigo = asig.codigo,
-                                nombre = asig.nombre,
-                                area = asig.area,
-                                docente = asig.docente,
-                                semestre = asig.semestre,
-                                totalUnidades = asig.total_unidades,
-                                unidadesCompletadas = asig.unidades_completadas,
-                                progreso = asig.progreso
-                            )
-                        )
-                    }
-                    withContext(Dispatchers.Main) {
-                        asignaturas.clear()
-                        asignaturas.addAll(databaseHelper.obtenerAsignaturas())
-                    }
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
+        AsignaturaRepository.sincronizarAsignaturas(context, databaseHelper)
+        withContext(Dispatchers.Main) {
+            asignaturas.clear()
+            asignaturas.addAll(databaseHelper.obtenerAsignaturas())
         }
     }
 
@@ -82,7 +59,7 @@ fun PantallaMisAsignaturas(navController: NavController) {
         bottomBar = {
             BarraNavegacionEstudiante(
                 seleccionada = "mis_asignaturas",
-                onSeleccionar = { ruta -> navController.navigate(ruta) }
+                onSeleccionar = { ruta -> navController.navegarATab(ruta, "inicio_estudiante") }
             )
         }
     ) { paddingValues ->

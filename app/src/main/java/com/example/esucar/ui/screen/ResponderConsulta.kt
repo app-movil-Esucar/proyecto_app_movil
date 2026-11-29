@@ -74,7 +74,15 @@ fun PantallaResponderConsulta(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Responder Consulta #$consultaId", color = Color.White) },
+                title = {
+                    Text(
+                        text = consultaReal?.asunto?.takeIf { it.isNotBlank() }?.let { "Responder: $it" }
+                            ?: "Responder Consulta",
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
                         Icon(

@@ -24,7 +24,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import com.example.esucar.data.AsignaturaRepository
 import com.example.esucar.database.DatabaseHelper
+import com.example.esucar.model.Asignatura
 import com.example.esucar.network.RetrofitClient
 import com.example.esucar.ui.components.PieInstitucional
 import com.example.esucar.utils.FileDownloader
@@ -45,7 +47,6 @@ fun PantallaPublicarMaterial(navController: NavController) {
 
     val verde = Color(0xFF104D30)
 
-    var asignaturaSeleccionada by remember { mutableStateOf("Derecho Penal I") }
     var unidadSeleccionada by remember { mutableStateOf("Unidad 1") }
     var titulo by remember { mutableStateOf("") }
     var descripcion by remember { mutableStateOf("") }
@@ -57,7 +58,26 @@ fun PantallaPublicarMaterial(navController: NavController) {
     var expandidoAsignatura by remember { mutableStateOf(false) }
     var expandidoUnidad by remember { mutableStateOf(false) }
 
-    val asignaturas = listOf("Derecho Penal I", "Procedimientos Policiales", "Derechos Humanos")
+    // Catálogo real de asignaturas (ya no una lista fija de 3): se sincroniza desde
+    // Supabase para que el docente pueda publicar en cualquier asignatura existente,
+    // incluida Doctrina Institucional (DOI-203), que antes quedaba fuera del selector.
+    val asignaturasBD = remember {
+        mutableStateListOf<Asignatura>().apply { addAll(databaseHelper.obtenerAsignaturas()) }
+    }
+    var asignaturaSeleccionada by remember {
+        mutableStateOf(asignaturasBD.firstOrNull()?.nombre ?: "")
+    }
+
+    LaunchedEffect(Unit) {
+        AsignaturaRepository.sincronizarAsignaturas(context, databaseHelper)
+        val actualizadas = databaseHelper.obtenerAsignaturas()
+        asignaturasBD.clear()
+        asignaturasBD.addAll(actualizadas)
+        if (asignaturaSeleccionada.isBlank()) {
+            asignaturaSeleccionada = actualizadas.firstOrNull()?.nombre ?: ""
+        }
+    }
+
     val unidades = listOf("Unidad 1", "Unidad 2", "Unidad 3", "Unidad 4")
 
     // Launcher nativo de Android para seleccionar archivos PDF del dispositivo
@@ -142,11 +162,11 @@ fun PantallaPublicarMaterial(navController: NavController) {
                             expanded = expandidoAsignatura,
                             onDismissRequest = { expandidoAsignatura = false }
                         ) {
-                            asignaturas.forEach { item ->
+                            asignaturasBD.forEach { item ->
                                 DropdownMenuItem(
-                                    text = { Text(item) },
+                                    text = { Text(item.nombre) },
                                     onClick = {
-                                        asignaturaSeleccionada = item
+                                        asignaturaSeleccionada = item.nombre
                                         expandidoAsignatura = false
                                     }
                                 )
@@ -242,15 +262,15 @@ fun PantallaPublicarMaterial(navController: NavController) {
 
                     Button(
                         onClick = {
-                            if (titulo.isNotBlank()) {
+                            val codigoMap = asignaturasBD.firstOrNull { it.nombre == asignaturaSeleccionada }?.codigo
+
+                            if (titulo.isBlank()) {
+                                mensajeError = "Ingresa el título del material para continuar"
+                            } else if (codigoMap.isNullOrBlank()) {
+                                mensajeError = "Selecciona una asignatura válida"
+                            } else {
                                 publicando = true
                                 mensajeError = ""
-
-                                val codigoMap = when (asignaturaSeleccionada) {
-                                    "Derecho Penal I" -> "DER-101"
-                                    "Procedimientos Policiales" -> "PRO-201"
-                                    else -> "DDHH-102"
-                                }
 
                                 scope.launch {
                                     withContext(Dispatchers.IO) {
@@ -336,6 +356,7 @@ fun PantallaPublicarMaterial(navController: NavController) {
                                             android.util.Log.d("ESUCAR_STORAGE", "¡Subida EXITOSA! URL: $urlRemotaPublica")
 
                                             // Registrar metadatos en la base de datos remota de Supabase PostgreSQL
+                                            var idRemoto = 0
                                             try {
                                                 val respPost = RetrofitClient.apiService.crearMaterialRemoto(
                                                     token = tokenHeader,
@@ -348,7 +369,8 @@ fun PantallaPublicarMaterial(navController: NavController) {
                                                     )
                                                 )
                                                 if (respPost.isSuccessful) {
-                                                    android.util.Log.d("ESUCAR_DB", "¡Metadatos creados exitosamente en Supabase PostgreSQL!")
+                                                    idRemoto = respPost.body()?.firstOrNull()?.id?.toInt() ?: 0
+                                                    android.util.Log.d("ESUCAR_DB", "¡Metadatos creados exitosamente en Supabase PostgreSQL! id_remoto=$idRemoto")
                                                 } else {
                                                     val errDb = respPost.errorBody()?.string() ?: ""
                                                     android.util.Log.e("ESUCAR_DB", "Error HTTP ${respPost.code()} al guardar metadatos en Supabase: $errDb")
@@ -366,7 +388,8 @@ fun PantallaPublicarMaterial(navController: NavController) {
                                                 unidad = unidadSeleccionada,
                                                 nombre = titulo,
                                                 tipo = "PDF",
-                                                urlRemota = urlRemotaPublica
+                                                urlRemota = urlRemotaPublica,
+                                                idRemoto = idRemoto
                                             )
                                             databaseHelper.marcarComoDescargado(idMaterial, archivoGuardado.absolutePath, urlRemotaPublica)
 
@@ -384,8 +407,6 @@ fun PantallaPublicarMaterial(navController: NavController) {
                                         }
                                     }
                                 }
-                            } else {
-                                mensajeError = "Ingresa el título del material para continuar"
                             }
                         },
                         enabled = !publicando,

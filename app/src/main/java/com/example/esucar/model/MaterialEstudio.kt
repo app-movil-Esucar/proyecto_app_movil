@@ -11,5 +11,6 @@ data class MaterialEstudio(
     val urlRemota: String = "",
     val rutaLocal: String = "",
     val esDescargado: Boolean = false,
-    val sinArchivo: Boolean = false
+    val sinArchivo: Boolean = false,
+    val idRemoto: Int = 0
 )
