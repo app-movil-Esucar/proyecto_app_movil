@@ -5,6 +5,7 @@ import com.example.esucar.model.RegistroRequest
 import com.example.esucar.model.AuthResponse
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.POST
 import okhttp3.ResponseBody
 import retrofit2.http.GET
@@ -32,9 +33,6 @@ interface ApiService {
     suspend fun obtenerPerfil(
         @Header("Authorization") token: String
     ): Response<List<PerfilResponse>>
-
-    @GET("auth/v1/health")
-    suspend fun comprobarConexion(): Response<ResponseBody>
 
     @POST("rest/v1/consultas")
     suspend fun crearConsulta(
@@ -79,15 +77,33 @@ interface ApiService {
         @Header("Authorization") token: String?,
         @Header("Prefer") prefer: String = "return=representation",
         @Body request: com.example.esucar.model.MaterialRequest
-    ): Response<ResponseBody>
+    ): Response<List<com.example.esucar.model.MaterialResponse>>
 
     @GET("rest/v1/materiales?select=*&order=created_at.desc")
     suspend fun obtenerMaterialesRemotos(
         @Header("Authorization") token: String?
     ): Response<List<com.example.esucar.model.MaterialResponse>>
 
+    @DELETE("rest/v1/materiales")
+    suspend fun eliminarMaterialRemoto(
+        @Header("Authorization") token: String?,
+        @Query("id") id: String          // formato PostgREST: "eq.5"
+    ): Response<ResponseBody>
+
     @GET("rest/v1/asignaturas?select=*&order=semestre.asc")
     suspend fun obtenerAsignaturasRemotas(
         @Header("Authorization") token: String?
     ): Response<List<com.example.esucar.model.AsignaturaResponse>>
+
+    @GET("rest/v1/progreso_estudiante?select=*")
+    suspend fun obtenerProgreso(
+        @Header("Authorization") token: String?
+    ): Response<List<com.example.esucar.model.ProgresoResponse>>
+
+    @POST("rest/v1/progreso_estudiante?on_conflict=estudiante_id,codigo_asignatura")
+    suspend fun guardarProgreso(
+        @Header("Authorization") token: String?,
+        @Header("Prefer") prefer: String = "resolution=merge-duplicates",
+        @Body request: com.example.esucar.model.ProgresoRequest
+    ): Response<ResponseBody>
 }

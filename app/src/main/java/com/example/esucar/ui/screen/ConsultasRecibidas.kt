@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.example.esucar.ui.components.BarraNavegacionDocente
+import com.example.esucar.ui.navegacion.navegarATab
 import com.example.esucar.network.RetrofitClient
 import com.example.esucar.model.ConsultaResponse
 import androidx.compose.foundation.clickable
@@ -85,7 +86,7 @@ fun PantallaConsultasRecibidas(navController: NavController) {
         bottomBar = {
             BarraNavegacionDocente(
                 seleccionada = "consultas_docente",
-                onSeleccionar = { ruta -> navController.navigate(ruta) }
+                onSeleccionar = { ruta -> navController.navegarATab(ruta, "inicio_docente") }
             )
         }
     ) { innerPadding ->

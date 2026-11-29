@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.example.esucar.database.DatabaseHelper
+import com.example.esucar.utils.Conectividad
 import com.example.esucar.utils.FileDownloader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -47,6 +48,7 @@ fun PantallaDetalleMaterial(
     var esDescargado by remember { mutableStateOf(false) }
     var rutaLocal by remember { mutableStateOf("") }
     var descargando by remember { mutableStateOf(false) }
+    var nombreAsignatura by remember { mutableStateOf("Asignatura $codigo") }
 
     LaunchedEffect(nombreMaterial) {
         val mat = withContext(Dispatchers.IO) { databaseHelper.obtenerMaterialPorNombre(nombreMaterial) }
@@ -56,11 +58,11 @@ fun PantallaDetalleMaterial(
         rutaLocal = rutaValida
     }
 
-    val nombreAsignatura = when (codigo) {
-        "DER-101", "DPE201" -> "Derecho Penal I"
-        "GAP202", "PRO-201" -> "Procedimientos Policiales"
-        "DOI203", "DDHH-102" -> "Derechos Humanos"
-        else -> "Asignatura $codigo"
+    // Nombre real de la asignatura leído de la tabla sincronizada desde Supabase, en vez
+    // del when(codigo) fijo que mapeaba mal DOI-203 como "Derechos Humanos".
+    LaunchedEffect(codigo) {
+        val asig = withContext(Dispatchers.IO) { databaseHelper.obtenerAsignaturaPorCodigo(codigo) }
+        nombreAsignatura = asig?.nombre ?: "Asignatura $codigo"
     }
 
     fun abrirODescargar(navegarAlTerminar: Boolean) {
@@ -100,6 +102,11 @@ fun PantallaDetalleMaterial(
                 } else {
                     Toast.makeText(context, "No se pudo generar el documento de demostración", Toast.LENGTH_SHORT).show()
                 }
+                return@launch
+            }
+
+            if (!Conectividad.hayConexion(context)) {
+                Toast.makeText(context, "Sin conexión: este material no está descargado", Toast.LENGTH_LONG).show()
                 return@launch
             }
 

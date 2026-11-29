@@ -56,7 +56,7 @@ fun PantallaDetalleAsignatura(
 
     // Sincronizar catálogo desde la API remota de Supabase al cargar la pantalla
     LaunchedEffect(codigoTarget) {
-        MaterialRepository.sincronizarMateriales(databaseHelper, codigoTarget)
+        MaterialRepository.sincronizarMateriales(context, databaseHelper, codigoTarget)
         withContext(Dispatchers.Main) {
             materialesBD.clear()
             materialesBD.addAll(databaseHelper.obtenerMaterialesPorAsignatura(codigoTarget))
@@ -65,12 +65,10 @@ fun PantallaDetalleAsignatura(
 
     val asignaturaBD = remember(codigoTarget) { databaseHelper.obtenerAsignaturaPorCodigo(codigoTarget) }
 
-    val nombreAsignatura = asignaturaBD?.nombre ?: when (codigoTarget) {
-        "DER-101", "DPE201" -> "Derecho Penal I"
-        "PRO-201", "GAP202" -> "Procedimientos Policiales"
-        "DDHH-102", "DOI203" -> "Derechos Humanos"
-        else -> "Asignatura ($codigoTarget)"
-    }
+    // Nombre real leído de la tabla sincronizada desde Supabase; el when(codigo) fijo que
+    // existía antes mapeaba mal "DOI203" como "Derechos Humanos" (el real es DOI-203
+    // "Doctrina Institucional").
+    val nombreAsignatura = asignaturaBD?.nombre ?: "Asignatura ($codigoTarget)"
 
     val docenteAsignatura = asignaturaBD?.docente ?: "Prof. Laura Docente"
     val progresoAsignatura = asignaturaBD?.progreso ?: 62

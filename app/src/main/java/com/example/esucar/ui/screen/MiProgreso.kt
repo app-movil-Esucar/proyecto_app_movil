@@ -2,26 +2,34 @@ package com.example.esucar.ui.screen
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.QuestionAnswer
-import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import com.example.esucar.data.AsignaturaRepository
+import com.example.esucar.data.ProgresoRepository
+import com.example.esucar.data.SesionUsuario
+import com.example.esucar.database.DatabaseHelper
+import com.example.esucar.network.RetrofitClient
 import com.example.esucar.ui.components.BarraNavegacionEstudiante
+import com.example.esucar.ui.navegacion.navegarATab
 import com.example.esucar.ui.components.EncabezadoEstudiante
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 data class ProgresoAsignaturaItem(
     val codigo: String,
@@ -34,25 +42,77 @@ data class ProgresoAsignaturaItem(
 @Composable
 fun PantallaMiProgreso(navController: NavController) {
     val verde = Color(0xFF104D30)
+    val context = LocalContext.current
+    val databaseHelper = remember(context) { DatabaseHelper(context.applicationContext) }
 
-    val listaProgresos = listOf(
-        ProgresoAsignaturaItem("DER-101", "Derecho Penal I", 0.75f, 4, 3),
-        ProgresoAsignaturaItem("PRO-201", "Procedimientos Policiales", 0.50f, 4, 2),
-        ProgresoAsignaturaItem("DDHH-102", "Derechos Humanos", 0.90f, 3, 3),
-        ProgresoAsignaturaItem("TAC-301", "Tácticas Policiales", 0.33f, 3, 1)
-    )
+    var listaProgresos by remember { mutableStateOf<List<ProgresoAsignaturaItem>>(emptyList()) }
+    var avanceGeneralPct by remember { mutableIntStateOf(0) }
+    var materialesLeidosTotal by remember { mutableIntStateOf(0) }
+    var materialesTotalTotal by remember { mutableIntStateOf(0) }
+    var dudasResueltas by remember { mutableIntStateOf(0) }
+    var materialesDescargados by remember { mutableIntStateOf(0) }
+    var cargando by remember { mutableStateOf(true) }
+
+    // Progreso real por estudiante: sincroniza el catálogo y el progreso (recupera lo que
+    // haya quedado pendiente de subir mientras el dispositivo estuvo sin conexión), y luego
+    // cruza las asignaturas reales con el progreso remoto de este estudiante.
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            AsignaturaRepository.sincronizarAsignaturas(context, databaseHelper)
+            ProgresoRepository.sincronizarTodo(context, databaseHelper)
+
+            val progresoRemoto = ProgresoRepository.obtenerProgresoRemoto(context).getOrNull() ?: emptyMap()
+            val asignaturas = databaseHelper.obtenerAsignaturas()
+
+            val items = asignaturas.map { asig ->
+                val remoto = progresoRemoto[asig.codigo]
+                val pct = (remoto?.porcentaje ?: 0).coerceIn(0, 100) / 100f
+                ProgresoAsignaturaItem(
+                    codigo = asig.codigo,
+                    nombre = asig.nombre,
+                    porcentaje = pct,
+                    unidadesTotal = asig.totalUnidades,
+                    unidadesCompletadas = (pct * asig.totalUnidades).roundToInt()
+                )
+            }
+
+            val sumaLeidos = progresoRemoto.values.sumOf { it.materiales_leidos }
+            val sumaTotal = progresoRemoto.values.sumOf { it.total_materiales }
+            val avance = if (sumaTotal > 0) sumaLeidos * 100 / sumaTotal else 0
+
+            val dudas = try {
+                val tokenAuth = "Bearer ${RetrofitClient.tokenSesion ?: RetrofitClient.API_KEY}"
+                val resp = RetrofitClient.apiService.obtenerConsultas(tokenAuth)
+                if (resp.isSuccessful) resp.body()?.count { it.estado == "Respondida" } ?: 0 else 0
+            } catch (e: Exception) {
+                0
+            }
+
+            val descargados = databaseHelper.obtenerMaterialesDescargados().size
+
+            withContext(Dispatchers.Main) {
+                listaProgresos = items
+                avanceGeneralPct = avance
+                materialesLeidosTotal = sumaLeidos
+                materialesTotalTotal = sumaTotal
+                dudasResueltas = dudas
+                materialesDescargados = descargados
+                cargando = false
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
             EncabezadoEstudiante(
-                nombre = "Carabinero Alumno",
+                nombre = SesionUsuario.nombre ?: "Estudiante",
                 onNotificaciones = { navController.navigate("notificaciones") }
             )
         },
         bottomBar = {
             BarraNavegacionEstudiante(
                 seleccionada = "progreso_estudiante",
-                onSeleccionar = { ruta -> navController.navigate(ruta) }
+                onSeleccionar = { ruta -> navController.navegarATab(ruta, "inicio_estudiante") }
             )
         }
     ) { innerPadding ->
@@ -64,7 +124,7 @@ fun PantallaMiProgreso(navController: NavController) {
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp)
         ) {
-        Text(
+            Text(
                 text = "Mi Progreso Académico",
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
@@ -81,7 +141,7 @@ fun PantallaMiProgreso(navController: NavController) {
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     Text(
-                        text = "Avance General del Semestre",
+                        text = "Avance General",
                         color = Color.White.copy(alpha = 0.9f),
                         fontSize = 14.sp
                     )
@@ -94,13 +154,13 @@ fun PantallaMiProgreso(navController: NavController) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "62%",
+                            text = "$avanceGeneralPct%",
                             color = Color(0xFFE5B000),
                             fontSize = 32.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "9 de 14 Unidades",
+                            text = "$materialesLeidosTotal de $materialesTotalTotal materiales",
                             color = Color.White,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium
@@ -110,7 +170,7 @@ fun PantallaMiProgreso(navController: NavController) {
                     Spacer(modifier = Modifier.height(12.dp))
 
                     LinearProgressIndicator(
-                        progress = { 0.62f },
+                        progress = { avanceGeneralPct / 100f },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(10.dp),
@@ -138,7 +198,7 @@ fun PantallaMiProgreso(navController: NavController) {
                     ) {
                         Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null, tint = verde)
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text("24 Doc.", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = verde)
+                        Text("$materialesLeidosTotal Doc.", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = verde)
                         Text("Estudiados", fontSize = 11.sp, color = Color.Gray)
                     }
                 }
@@ -154,7 +214,7 @@ fun PantallaMiProgreso(navController: NavController) {
                     ) {
                         Icon(Icons.Outlined.QuestionAnswer, contentDescription = null, tint = verde)
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text("8 Dudas", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = verde)
+                        Text("$dudasResueltas Dudas", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = verde)
                         Text("Resueltas", fontSize = 11.sp, color = Color.Gray)
                     }
                 }
@@ -168,10 +228,10 @@ fun PantallaMiProgreso(navController: NavController) {
                         modifier = Modifier.padding(12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Icon(Icons.Outlined.Star, contentDescription = null, tint = Color(0xFFE5B000))
+                        Icon(Icons.Outlined.CloudDone, contentDescription = null, tint = Color(0xFFE5B000))
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text("12 Días", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = verde)
-                        Text("Constancia", fontSize = 11.sp, color = Color.Gray)
+                        Text("$materialesDescargados Mat.", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = verde)
+                        Text("Descargados", fontSize = 11.sp, color = Color.Gray)
                     }
                 }
             }
@@ -186,53 +246,65 @@ fun PantallaMiProgreso(navController: NavController) {
                 modifier = Modifier.padding(bottom = 8.dp)
             )
 
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                listaProgresos.forEach { item ->
-                Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
+            if (cargando) {
+                Box(modifier = Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = verde)
+                }
+            } else if (listaProgresos.isEmpty()) {
+                Text(
+                    text = "No hay asignaturas disponibles todavía.",
+                    color = Color.Gray,
+                    fontSize = 13.sp
+                )
+            } else {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    listaProgresos.forEach { item ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(
+                                            text = item.nombre,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 15.sp,
+                                            color = verde
+                                        )
+                                        Text(
+                                            text = "${item.codigo} • ${item.unidadesCompletadas}/${item.unidadesTotal} Unidades",
+                                            fontSize = 12.sp,
+                                            color = Color.Gray
+                                        )
+                                    }
                                     Text(
-                                        text = item.nombre,
+                                        text = "${(item.porcentaje * 100).toInt()}%",
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 15.sp,
+                                        fontSize = 16.sp,
                                         color = verde
                                     )
-                                    Text(
-                                        text = "${item.codigo} • ${item.unidadesCompletadas}/${item.unidadesTotal} Unidades",
-                                        fontSize = 12.sp,
-                                        color = Color.Gray
-                                    )
                                 }
-                                Text(
-                                    text = "${(item.porcentaje * 100).toInt()}%",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp,
-                                    color = verde
+
+                                Spacer(modifier = Modifier.height(8.dp))
+
+                                LinearProgressIndicator(
+                                    progress = { item.porcentaje },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(8.dp),
+                                    color = verde,
+                                    trackColor = Color(0xFFE0E0E0),
                                 )
                             }
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            LinearProgressIndicator(
-                                progress = { item.porcentaje },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(8.dp),
-                                color = verde,
-                                trackColor = Color(0xFFE0E0E0),
-                            )
                         }
                     }
                 }

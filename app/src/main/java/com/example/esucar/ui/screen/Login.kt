@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import com.example.esucar.data.SesionUsuario
 import com.example.esucar.database.DatabaseHelper
 import com.example.esucar.ui.components.EncabezadoEsucar
 import com.example.esucar.ui.components.PieInstitucional
@@ -275,6 +276,9 @@ fun PantallaLogin(navController: NavController) {
                                             when (perfil?.rol) {
                                                 "Estudiante" -> {
                                                     RetrofitClient.tokenSesion = token
+                                                    SesionUsuario.id = perfil.id
+                                                    SesionUsuario.nombre = perfil.nombre
+                                                    SesionUsuario.rol = perfil.rol
 
                                                     navController.navigate("inicio_estudiante") {
                                                         popUpTo("portada") {
@@ -284,6 +288,9 @@ fun PantallaLogin(navController: NavController) {
                                                 }
                                                 "Docente" -> {
                                                     RetrofitClient.tokenSesion = token
+                                                    SesionUsuario.id = perfil.id
+                                                    SesionUsuario.nombre = perfil.nombre
+                                                    SesionUsuario.rol = perfil.rol
 
                                                     navController.navigate("inicio_docente") {
                                                         popUpTo("portada") {
@@ -313,6 +320,11 @@ fun PantallaLogin(navController: NavController) {
                                     // Fallback a SQLite local cuando falla la API remota
                                     val usuarioLocal = databaseHelper.iniciarSesion(correoIngresado, contrasenaIngresada)
                                     if (usuarioLocal != null) {
+                                        // Sin conexión a Supabase no hay uuid remoto: el progreso
+                                        // no se sincroniza hasta la próxima sesión con conexión.
+                                        SesionUsuario.id = null
+                                        SesionUsuario.nombre = usuarioLocal.nombre
+                                        SesionUsuario.rol = usuarioLocal.perfil
                                         if (usuarioLocal.perfil == "Docente") {
                                             navController.navigate("inicio_docente") {
                                                 popUpTo("portada") { inclusive = false }
@@ -330,6 +342,9 @@ fun PantallaLogin(navController: NavController) {
                                 // Fallback a SQLite local sin conexion a internet
                                 val usuarioLocal = databaseHelper.iniciarSesion(correoIngresado, contrasenaIngresada)
                                 if (usuarioLocal != null) {
+                                    SesionUsuario.id = null
+                                    SesionUsuario.nombre = usuarioLocal.nombre
+                                    SesionUsuario.rol = usuarioLocal.perfil
                                     if (usuarioLocal.perfil == "Docente") {
                                         navController.navigate("inicio_docente") {
                                             popUpTo("portada") { inclusive = false }

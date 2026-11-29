@@ -15,12 +15,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import com.example.esucar.data.ProgresoRepository
+import com.example.esucar.data.SesionUsuario
 import com.example.esucar.database.DatabaseHelper
 import com.example.esucar.ui.components.BarraNavegacionEstudiante
+import com.example.esucar.ui.navegacion.navegarATab
 import com.example.esucar.ui.components.EncabezadoEstudiante
 import com.example.esucar.ui.components.TarjetaAsignatura
 import com.example.esucar.ui.components.TarjetaAvanceSemestre
 import com.example.esucar.network.RetrofitClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun PantallaInicioEstudiante(navController: NavController) {
@@ -32,11 +37,45 @@ fun PantallaInicioEstudiante(navController: NavController) {
 
     val asignaturasBD = remember { databaseHelper.obtenerAsignaturas() }
 
+    var avancePct by remember { mutableIntStateOf(0) }
+    var materialesLeidos by remember { mutableIntStateOf(0) }
+    var materialesPendientes by remember { mutableIntStateOf(0) }
+    var consultasAbiertas by remember { mutableIntStateOf(0) }
+
+    // Progreso real del estudiante para la tarjeta de avance del semestre (antes mostraba
+    // valores fijos: 62%, 18 revisados, 13 pendientes, 2 consultas).
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            val progresoRemoto = ProgresoRepository.obtenerProgresoRemoto(context).getOrNull() ?: emptyMap()
+            val leidos = progresoRemoto.values.sumOf { it.materiales_leidos }
+            val total = progresoRemoto.values.sumOf { it.total_materiales }
+            val pct = if (total > 0) leidos * 100 / total else 0
+
+            val consultas = try {
+                val tokenAuth = "Bearer ${RetrofitClient.tokenSesion ?: RetrofitClient.API_KEY}"
+                val resp = RetrofitClient.apiService.obtenerConsultas(tokenAuth)
+                if (resp.isSuccessful) {
+                    val lista = resp.body() ?: emptyList()
+                    lista.count { it.estado != "Respondida" }
+                } else 0
+            } catch (e: Exception) {
+                0
+            }
+
+            withContext(Dispatchers.Main) {
+                avancePct = pct
+                materialesLeidos = leidos
+                materialesPendientes = total - leidos
+                consultasAbiertas = consultas
+            }
+        }
+    }
+
     Scaffold(
         bottomBar = {
             BarraNavegacionEstudiante(
                 seleccionada = "inicio_estudiante",
-                onSeleccionar = { ruta -> navController.navigate(ruta) }
+                onSeleccionar = { ruta -> navController.navegarATab(ruta, "inicio_estudiante") }
             )
         }
     ) { paddingValues ->
@@ -49,12 +88,13 @@ fun PantallaInicioEstudiante(navController: NavController) {
         ) {
             // Encabezado del estudiante con botón Cerrar Sesión
             EncabezadoEstudiante(
-                nombre = "Carabinero Alumno",
+                nombre = SesionUsuario.nombre ?: "Estudiante",
                 onNotificaciones = { navController.navigate("notificaciones") },
                 onCerrarSesion = {
 
-                    // Eliminar el token del estudiante
+                    // Eliminar el token y los datos de sesión del estudiante
                     RetrofitClient.tokenSesion = null
+                    SesionUsuario.limpiar()
 
                     Toast.makeText(context, "Sesión cerrada correctamente", Toast.LENGTH_SHORT).show()
                     navController.navigate("acceso") {
@@ -70,10 +110,10 @@ fun PantallaInicioEstudiante(navController: NavController) {
             ) {
                 // Avance del semestre
                 TarjetaAvanceSemestre(
-                    porcentaje = 62,
-                    revisados = 18,
-                    pendientes = 13,
-                    consultas = 2,
+                    porcentaje = avancePct,
+                    revisados = materialesLeidos,
+                    pendientes = materialesPendientes,
+                    consultas = consultasAbiertas,
                     semestre = "Semestre 1",
                     asignaturas = asignaturasBD.size
                 )

@@ -4,6 +4,8 @@
 
     <!--Esta linea permite conectar ESUCAR con Supabase-->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!--Permite detectar si el dispositivo tiene conexión a Internet (modo offline)-->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
         android:allowBackup="true"

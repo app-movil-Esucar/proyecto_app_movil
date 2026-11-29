@@ -24,7 +24,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.example.esucar.ui.components.BarraNavegacionDocente
+import com.example.esucar.ui.navegacion.navegarATab
 import androidx.compose.ui.text.style.TextAlign
+import com.example.esucar.data.SesionUsuario
 import com.example.esucar.network.RetrofitClient
 
 data class AsignaturaDocente(
@@ -51,7 +53,7 @@ fun PantallaInicioDocente(navController: NavController) {
             TopAppBar(
                 title = {
                     Column {
-                        Text("Profesor", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text(SesionUsuario.nombre ?: "Profesor", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         Text("Módulo Docente • ESUCAR", color = Color(0xFFE5B000), fontSize = 11.sp)
                     }
                 },
@@ -65,6 +67,7 @@ fun PantallaInicioDocente(navController: NavController) {
                     }
                     IconButton(onClick = {
                         RetrofitClient.tokenSesion = null
+                        SesionUsuario.limpiar()
                         Toast.makeText(context, "Sesión cerrada correctamente", Toast.LENGTH_SHORT).show()
                         navController.navigate("acceso") {
                             popUpTo(0) { inclusive = true }
@@ -83,7 +86,7 @@ fun PantallaInicioDocente(navController: NavController) {
         bottomBar = {
             BarraNavegacionDocente(
                 seleccionada = "inicio_docente",
-                onSeleccionar = { ruta -> navController.navigate(ruta) }
+                onSeleccionar = { ruta -> navController.navegarATab(ruta, "inicio_docente") }
             )
         }
     ) { innerPadding ->
