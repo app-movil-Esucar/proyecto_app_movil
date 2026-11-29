@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import com.example.esucar.data.MaterialRepository
 import com.example.esucar.database.DatabaseHelper
 import com.example.esucar.ui.components.PieInstitucional
 
@@ -37,6 +38,15 @@ fun PantallaMaterialesPorUnidad(
 
     val materialesBD = remember {
         mutableStateListOf(*databaseHelper.obtenerMaterialesPorAsignatura(codigo).toTypedArray())
+    }
+
+    // Sincronizar catálogo remoto desde Supabase en la vista de materiales
+    LaunchedEffect(codigo) {
+        MaterialRepository.sincronizarMateriales(databaseHelper, codigo)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+            materialesBD.clear()
+            materialesBD.addAll(databaseHelper.obtenerMaterialesPorAsignatura(codigo))
+        }
     }
 
     Scaffold(

@@ -20,7 +20,7 @@ import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
 class DatabaseHelper(context: Context) :
-    SQLiteOpenHelper(context, "esucar.db", null, 3) {
+    SQLiteOpenHelper(context, "esucar.db", null, 5) {
 
     override fun onCreate(db: SQLiteDatabase) {
         // 1. Tabla Usuarios
@@ -57,7 +57,11 @@ class DatabaseHelper(context: Context) :
                 nombre TEXT NOT NULL,
                 tipo TEXT NOT NULL,
                 estado TEXT NOT NULL,
-                fecha TEXT NOT NULL
+                fecha TEXT NOT NULL,
+                url_remota TEXT DEFAULT '',
+                ruta_local TEXT DEFAULT '',
+                es_descargado INTEGER DEFAULT 0,
+                sin_archivo INTEGER DEFAULT 0
             )
         """.trimIndent())
 
@@ -135,15 +139,15 @@ class DatabaseHelper(context: Context) :
             })
         }
 
-        // Materiales iniciales
+        // Materiales iniciales (demostración: sin archivo real en Supabase Storage)
         val listaMateriales = listOf(
-            MaterialEstudio(id = 1, codigoAsignatura = "DER-101", unidad = "Unidad 1", nombre = "Código Penal - Compendio 2024", tipo = "PDF", estado = "Leído", fecha = "10 Sep 2024"),
-            MaterialEstudio(id = 2, codigoAsignatura = "DER-101", unidad = "Unidad 1", nombre = "Guía de Ejercicios Prácticos", tipo = "PDF", estado = "Leído", fecha = "15 Sep 2024"),
-            MaterialEstudio(id = 3, codigoAsignatura = "DER-101", unidad = "Unidad 2", nombre = "Jurisprudencia Reincidencia Faltas", tipo = "PDF", estado = "Pendiente", fecha = "01 Oct 2024"),
-            MaterialEstudio(id = 4, codigoAsignatura = "DER-101", unidad = "Unidad 2", nombre = "Video Explicativo Legítima Defensa", tipo = "MP4", estado = "Pendiente", fecha = "05 Oct 2024"),
-            MaterialEstudio(id = 5, codigoAsignatura = "PRO-201", unidad = "Unidad 1", nombre = "Manual de Procedimientos en Terreno", tipo = "PDF", estado = "Leído", fecha = "20 Sep 2024"),
-            MaterialEstudio(id = 6, codigoAsignatura = "PRO-201", unidad = "Unidad 2", nombre = "Modelo de Parte Policial Tránsito", tipo = "DOCX", estado = "Pendiente", fecha = "08 Oct 2024"),
-            MaterialEstudio(id = 7, codigoAsignatura = "DDHH-102", unidad = "Unidad 1", nombre = "Derechos Humanos en Función Policial", tipo = "PDF", estado = "Leído", fecha = "05 Sep 2024")
+            MaterialEstudio(id = 1, codigoAsignatura = "DER-101", unidad = "Unidad 1", nombre = "Código Penal - Compendio 2024", tipo = "PDF", estado = "Leído", fecha = "10 Sep 2024", sinArchivo = true),
+            MaterialEstudio(id = 2, codigoAsignatura = "DER-101", unidad = "Unidad 1", nombre = "Guía de Ejercicios Prácticos", tipo = "PDF", estado = "Leído", fecha = "15 Sep 2024", sinArchivo = true),
+            MaterialEstudio(id = 3, codigoAsignatura = "DER-101", unidad = "Unidad 2", nombre = "Jurisprudencia Reincidencia Faltas", tipo = "PDF", estado = "Pendiente", fecha = "01 Oct 2024", sinArchivo = true),
+            MaterialEstudio(id = 4, codigoAsignatura = "DER-101", unidad = "Unidad 2", nombre = "Video Explicativo Legítima Defensa", tipo = "MP4", estado = "Pendiente", fecha = "05 Oct 2024", sinArchivo = true),
+            MaterialEstudio(id = 5, codigoAsignatura = "PRO-201", unidad = "Unidad 1", nombre = "Manual de Procedimientos en Terreno", tipo = "PDF", estado = "Leído", fecha = "20 Sep 2024", sinArchivo = true),
+            MaterialEstudio(id = 6, codigoAsignatura = "PRO-201", unidad = "Unidad 2", nombre = "Modelo de Parte Policial Tránsito", tipo = "DOCX", estado = "Pendiente", fecha = "08 Oct 2024", sinArchivo = true),
+            MaterialEstudio(id = 7, codigoAsignatura = "DDHH-102", unidad = "Unidad 1", nombre = "Derechos Humanos en Función Policial", tipo = "PDF", estado = "Leído", fecha = "05 Sep 2024", sinArchivo = true)
         )
 
         for (mat in listaMateriales) {
@@ -154,6 +158,7 @@ class DatabaseHelper(context: Context) :
                 put("tipo", mat.tipo)
                 put("estado", mat.estado)
                 put("fecha", mat.fecha)
+                put("sin_archivo", if (mat.sinArchivo) 1 else 0)
             })
         }
 
@@ -373,6 +378,22 @@ class DatabaseHelper(context: Context) :
         }
     }
 
+    fun insertarAsignatura(asig: Asignatura): Boolean {
+        val db = writableDatabase
+        val datos = ContentValues().apply {
+            put("codigo", asig.codigo)
+            put("nombre", asig.nombre)
+            put("area", asig.area)
+            put("docente", asig.docente)
+            put("semestre", asig.semestre)
+            put("total_unidades", asig.totalUnidades)
+            put("unidades_completadas", asig.unidadesCompletadas)
+            put("progreso", asig.progreso)
+        }
+        val resultado = db.insertWithOnConflict("asignaturas", null, datos, SQLiteDatabase.CONFLICT_REPLACE)
+        return resultado != -1L
+    }
+
     // Métodos Materiales
     fun obtenerMaterialesPorAsignatura(codigoAsignatura: String): List<MaterialEstudio> {
         val lista = mutableListOf<MaterialEstudio>()
@@ -380,24 +401,135 @@ class DatabaseHelper(context: Context) :
         val cursor = db.query("materiales", null, "codigo_asignatura = ?", arrayOf(codigoAsignatura), null, null, "id DESC")
         cursor.use {
             while (it.moveToNext()) {
-                lista.add(
-                    MaterialEstudio(
-                        id = it.getInt(it.getColumnIndexOrThrow("id")),
-                        codigoAsignatura = it.getString(it.getColumnIndexOrThrow("codigo_asignatura")),
-                        unidad = it.getString(it.getColumnIndexOrThrow("unidad")),
-                        nombre = it.getString(it.getColumnIndexOrThrow("nombre")),
-                        tipo = it.getString(it.getColumnIndexOrThrow("tipo")),
-                        estado = it.getString(it.getColumnIndexOrThrow("estado")),
-                        fecha = it.getString(it.getColumnIndexOrThrow("fecha"))
-                    )
-                )
+                lista.add(mapearMaterial(it))
             }
         }
         return lista
     }
 
-    fun insertarMaterial(codigoAsignatura: String, unidad: String, nombre: String, tipo: String): Boolean {
+    private fun mapearMaterial(cursor: android.database.Cursor): MaterialEstudio {
+        val urlIdx = cursor.getColumnIndex("url_remota")
+        val rutaIdx = cursor.getColumnIndex("ruta_local")
+        val descIdx = cursor.getColumnIndex("es_descargado")
+        val sinArchivoIdx = cursor.getColumnIndex("sin_archivo")
+
+        return MaterialEstudio(
+            id = cursor.getInt(cursor.getColumnIndexOrThrow("id")),
+            codigoAsignatura = cursor.getString(cursor.getColumnIndexOrThrow("codigo_asignatura")),
+            unidad = cursor.getString(cursor.getColumnIndexOrThrow("unidad")),
+            nombre = cursor.getString(cursor.getColumnIndexOrThrow("nombre")),
+            tipo = cursor.getString(cursor.getColumnIndexOrThrow("tipo")),
+            estado = cursor.getString(cursor.getColumnIndexOrThrow("estado")),
+            fecha = cursor.getString(cursor.getColumnIndexOrThrow("fecha")),
+            urlRemota = if (urlIdx != -1) cursor.getString(urlIdx) ?: "" else "",
+            rutaLocal = if (rutaIdx != -1) cursor.getString(rutaIdx) ?: "" else "",
+            esDescargado = if (descIdx != -1) cursor.getInt(descIdx) == 1 else false,
+            sinArchivo = if (sinArchivoIdx != -1) cursor.getInt(sinArchivoIdx) == 1 else false
+        )
+    }
+
+    fun obtenerMaterialPorId(id: Int): MaterialEstudio? {
+        val db = readableDatabase
+        val cursor = db.query("materiales", null, "id = ?", arrayOf(id.toString()), null, null, null)
+        cursor.use {
+            if (it.moveToFirst()) {
+                return mapearMaterial(it)
+            }
+        }
+        return null
+    }
+
+    fun obtenerMaterialPorNombre(nombre: String): MaterialEstudio? {
+        val db = readableDatabase
+        val cursor = db.query("materiales", null, "nombre = ?", arrayOf(nombre), null, null, "id DESC")
+        cursor.use {
+            if (it.moveToFirst()) {
+                return mapearMaterial(it)
+            }
+        }
+        return null
+    }
+
+    fun obtenerMaterialesDescargados(): List<MaterialEstudio> {
+        val lista = mutableListOf<MaterialEstudio>()
+        val db = readableDatabase
+        val cursor = db.query("materiales", null, "es_descargado = 1", null, null, null, "id DESC")
+        cursor.use {
+            while (it.moveToNext()) {
+                lista.add(mapearMaterial(it))
+            }
+        }
+        return lista
+    }
+
+    /**
+     * Marca un material como descargado localmente. Exige una [rutaLocal] no vacía:
+     * marcar "descargado" sin archivo real era lo que hacía que la UI mostrara el
+     * badge "Guardado fuera de línea" para materiales sin ningún archivo en disco.
+     */
+    fun marcarComoDescargado(id: Int, rutaLocal: String, urlRemota: String = ""): Boolean {
+        if (rutaLocal.isBlank()) return false
         val db = writableDatabase
+        val datos = ContentValues().apply {
+            put("ruta_local", rutaLocal)
+            put("es_descargado", 1)
+            if (urlRemota.isNotEmpty()) {
+                put("url_remota", urlRemota)
+            }
+        }
+        val filas = db.update("materiales", datos, "id = ?", arrayOf(id.toString()))
+        return filas > 0
+    }
+
+    /**
+     * Actualiza únicamente la url_remota de un material, sin afectar su estado de
+     * descarga local. Usada por la sincronización de catálogo remoto.
+     */
+    fun actualizarUrlRemota(id: Int, url: String): Boolean {
+        val db = writableDatabase
+        val datos = ContentValues().apply {
+            put("url_remota", url)
+        }
+        val filas = db.update("materiales", datos, "id = ?", arrayOf(id.toString()))
+        return filas > 0
+    }
+
+    fun eliminarDescargaLocal(id: Int): Boolean {
+        val db = writableDatabase
+        val datos = ContentValues().apply {
+            put("ruta_local", "")
+            put("es_descargado", 0)
+        }
+        val filas = db.update("materiales", datos, "id = ?", arrayOf(id.toString()))
+        return filas > 0
+    }
+
+    /**
+     * Inserta un material deduplicando por (codigo_asignatura, unidad, nombre).
+     * Devuelve el id de la fila insertada, o el de la fila existente si ya había una
+     * coincidencia — evita el round-trip previo por obtenerMaterialPorNombre(), que
+     * no garantizaba resolver la fila correcta ante duplicados.
+     */
+    fun insertarMaterial(
+        codigoAsignatura: String,
+        unidad: String,
+        nombre: String,
+        tipo: String,
+        urlRemota: String = ""
+    ): Int {
+        val db = writableDatabase
+        val existente = db.query(
+            "materiales", arrayOf("id"),
+            "codigo_asignatura = ? AND unidad = ? AND nombre = ?",
+            arrayOf(codigoAsignatura, unidad, nombre),
+            null, null, "id DESC"
+        )
+        existente.use {
+            if (it.moveToFirst()) {
+                return it.getInt(it.getColumnIndexOrThrow("id"))
+            }
+        }
+
         val datos = ContentValues().apply {
             put("codigo_asignatura", codigoAsignatura)
             put("unidad", unidad)
@@ -405,16 +537,16 @@ class DatabaseHelper(context: Context) :
             put("tipo", tipo)
             put("estado", "Pendiente")
             put("fecha", "Hoy")
+            put("url_remota", urlRemota)
+            put("ruta_local", "")
+            put("es_descargado", 0)
         }
-        val resultado = db.insert("materiales", null, datos)
-        db.close()
-        return resultado != -1L
+        return db.insert("materiales", null, datos).toInt()
     }
 
     fun eliminarMaterial(id: Int): Boolean {
         val db = writableDatabase
         val filas = db.delete("materiales", "id = ?", arrayOf(id.toString()))
-        db.close()
         return filas > 0
     }
 

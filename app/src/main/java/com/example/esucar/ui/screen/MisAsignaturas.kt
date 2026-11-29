@@ -18,6 +18,11 @@ import com.example.esucar.database.DatabaseHelper
 import com.example.esucar.ui.components.BarraNavegacionEstudiante
 import com.example.esucar.ui.components.TarjetaAsignatura
 
+import com.example.esucar.model.Asignatura
+import com.example.esucar.network.RetrofitClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
 @Composable
 fun PantallaMisAsignaturas(navController: NavController) {
     val context = LocalContext.current
@@ -28,7 +33,44 @@ fun PantallaMisAsignaturas(navController: NavController) {
     var busqueda by remember { mutableStateOf("") }
     var semestreSeleccionado by remember { mutableIntStateOf(1) }
 
-    val asignaturas = remember { databaseHelper.obtenerAsignaturas() }
+    val asignaturas = remember {
+        mutableStateListOf<Asignatura>().apply {
+            addAll(databaseHelper.obtenerAsignaturas())
+        }
+    }
+
+    // Sincronizar catálogo de asignaturas desde Supabase PostgreSQL
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            try {
+                val tokenAuth = RetrofitClient.tokenSesion ?: RetrofitClient.API_KEY
+                val respuesta = RetrofitClient.apiService.obtenerAsignaturasRemotas("Bearer $tokenAuth")
+                if (respuesta.isSuccessful) {
+                    val remotos = respuesta.body() ?: emptyList()
+                    for (asig in remotos) {
+                        databaseHelper.insertarAsignatura(
+                            Asignatura(
+                                codigo = asig.codigo,
+                                nombre = asig.nombre,
+                                area = asig.area,
+                                docente = asig.docente,
+                                semestre = asig.semestre,
+                                totalUnidades = asig.total_unidades,
+                                unidadesCompletadas = asig.unidades_completadas,
+                                progreso = asig.progreso
+                            )
+                        )
+                    }
+                    withContext(Dispatchers.Main) {
+                        asignaturas.clear()
+                        asignaturas.addAll(databaseHelper.obtenerAsignaturas())
+                    }
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
 
     val asignaturasFiltradas = asignaturas.filter { asignatura ->
         (asignatura.semestre == semestreSeleccionado || semestreSeleccionado == 0) &&

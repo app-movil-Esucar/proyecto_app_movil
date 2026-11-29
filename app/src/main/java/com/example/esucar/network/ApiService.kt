@@ -65,5 +65,29 @@ interface ApiService {
         @Query("consulta_id") consultaId: String
     ): Response<List<MensajeResponse>>
 
+    @POST("storage/v1/object/{bucket}/{filename}")
+    suspend fun subirArchivoStorage(
+        @Header("Authorization") token: String?,
+        @Header("x-upsert") upsert: String = "true",
+        @retrofit2.http.Path("bucket") bucket: String,
+        @retrofit2.http.Path(value = "filename", encoded = true) filename: String,
+        @Body body: okhttp3.RequestBody
+    ): Response<ResponseBody>
 
+    @POST("rest/v1/materiales")
+    suspend fun crearMaterialRemoto(
+        @Header("Authorization") token: String?,
+        @Header("Prefer") prefer: String = "return=representation",
+        @Body request: com.example.esucar.model.MaterialRequest
+    ): Response<ResponseBody>
+
+    @GET("rest/v1/materiales?select=*&order=created_at.desc")
+    suspend fun obtenerMaterialesRemotos(
+        @Header("Authorization") token: String?
+    ): Response<List<com.example.esucar.model.MaterialResponse>>
+
+    @GET("rest/v1/asignaturas?select=*&order=semestre.asc")
+    suspend fun obtenerAsignaturasRemotas(
+        @Header("Authorization") token: String?
+    ): Response<List<com.example.esucar.model.AsignaturaResponse>>
 }

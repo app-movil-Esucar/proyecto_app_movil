@@ -9,12 +9,15 @@ object RetrofitClient {
     var tokenSesion: String? = null
 
     // Dirección de nuestro proyecto Supabase
-    private const val BASE_URL =
+    const val BASE_URL =
         "https://byzorlnghzbujhtkdadk.supabase.co/"
 
     // Clave pública de Supabase
-    private const val API_KEY =
+    const val API_KEY =
         "sb_publishable_VcMrcUao5km6vmi-k5U0ig_TG1Malys"
+
+    // Bucket público de Supabase Storage donde se publican los materiales de estudio
+    const val BUCKET_MATERIALES = "materiales_estudio"
 
     // Agregar la clave pública a cada solicitud
     private val cliente = OkHttpClient.Builder()

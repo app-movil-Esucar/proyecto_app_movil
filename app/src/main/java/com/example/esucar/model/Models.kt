@@ -62,6 +62,36 @@ data class MensajeResponse(
     val created_at: String
 )
 
+data class MaterialRequest(
+    val codigo_asignatura: String,
+    val unidad: String,
+    val nombre: String,
+    val tipo: String = "PDF",
+    val url_remota: String = ""
+)
+
+data class MaterialResponse(
+    val id: Long = 0,
+    val codigo_asignatura: String = "",
+    val unidad: String = "",
+    val nombre: String = "",
+    val tipo: String? = "PDF",
+    val estado: String? = "Pendiente",
+    val url_remota: String? = "",
+    val created_at: String? = ""
+)
+
+data class AsignaturaResponse(
+    val codigo: String = "",
+    val nombre: String = "",
+    val area: String = "",
+    val docente: String = "",
+    val semestre: Int = 1,
+    val total_unidades: Int = 4,
+    val unidades_completadas: Int = 0,
+    val progreso: Int = 0
+)
+
 
 
 

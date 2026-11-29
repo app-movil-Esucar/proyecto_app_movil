@@ -7,5 +7,9 @@ data class MaterialEstudio(
     val codigoAsignatura: String = "",
     val unidad: String = "Unidad 1",
     val tipo: String = "PDF",
-    val fecha: String = "10 Oct 2024"
+    val fecha: String = "10 Oct 2024",
+    val urlRemota: String = "",
+    val rutaLocal: String = "",
+    val esDescargado: Boolean = false,
+    val sinArchivo: Boolean = false
 )

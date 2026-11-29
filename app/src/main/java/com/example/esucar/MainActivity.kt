@@ -29,6 +29,7 @@ import com.example.esucar.ui.screen.PantallaConsultasRecibidas
 import com.example.esucar.ui.screen.PantallaResponderConsulta
 import com.example.esucar.ui.screen.PantallaMaterialesPorUnidad
 import com.example.esucar.ui.screen.PantallaPublicarMaterial
+import com.example.esucar.ui.screen.PantallaVisorPdf
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -123,6 +124,21 @@ fun AppNavigation() {
                 nombreMaterial = nombreMaterial,
                 codigo = codigo,
                 unidad = unidad
+            )
+        }
+
+        //pantalla: VISOR PDF OFFLINE
+        composable("visor_pdf?ruta={ruta}&titulo={titulo}&id={id}") { backStackEntry ->
+            val ruta = backStackEntry.arguments?.getString("ruta") ?: ""
+            val titulo = backStackEntry.arguments?.getString("titulo") ?: "Documento de Estudio"
+            val idStr = backStackEntry.arguments?.getString("id") ?: "0"
+            val id = idStr.toIntOrNull() ?: 0
+
+            PantallaVisorPdf(
+                navController = navController,
+                titulo = titulo,
+                rutaArchivo = ruta,
+                materialId = id
             )
         }
 

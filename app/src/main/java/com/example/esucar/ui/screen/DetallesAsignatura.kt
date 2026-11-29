@@ -23,8 +23,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import com.example.esucar.data.MaterialRepository
 import com.example.esucar.database.DatabaseHelper
 import com.example.esucar.model.MaterialEstudio
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun PantallaDetalleAsignatura(
@@ -36,22 +39,44 @@ fun PantallaDetalleAsignatura(
     val context = LocalContext.current
     val databaseHelper = remember(context) { DatabaseHelper(context.applicationContext) }
 
-    // Consultar asignatura y materiales directamente desde SQLite
-    val asignaturaBD = remember(codigo) { databaseHelper.obtenerAsignaturaPorCodigo(codigo) }
-    val materialesBD = remember(codigo) { databaseHelper.obtenerMaterialesPorAsignatura(codigo) }
-
-    val nombreAsignatura = asignaturaBD?.nombre ?: when (codigo) {
-        "DPE201" -> "Derecho Penal I"
-        "GAP202" -> "Gestión Administrativa"
-        "DOI203" -> "Doctrina Institucional"
-        else -> "Asignatura ($codigo)"
+    val codigoTarget = remember(codigo) {
+        when (codigo.uppercase()) {
+            "DPE201", "DER-101" -> "DER-101"
+            "GAP202", "PRO-201" -> "PRO-201"
+            "DOI203", "DDHH-102" -> "DDHH-102"
+            else -> codigo
+        }
     }
 
-    val docenteAsignatura = asignaturaBD?.docente ?: "Prof. Juan Ramírez"
+    val materialesBD = remember(codigoTarget) {
+        mutableStateListOf<MaterialEstudio>().apply {
+            addAll(databaseHelper.obtenerMaterialesPorAsignatura(codigoTarget))
+        }
+    }
+
+    // Sincronizar catálogo desde la API remota de Supabase al cargar la pantalla
+    LaunchedEffect(codigoTarget) {
+        MaterialRepository.sincronizarMateriales(databaseHelper, codigoTarget)
+        withContext(Dispatchers.Main) {
+            materialesBD.clear()
+            materialesBD.addAll(databaseHelper.obtenerMaterialesPorAsignatura(codigoTarget))
+        }
+    }
+
+    val asignaturaBD = remember(codigoTarget) { databaseHelper.obtenerAsignaturaPorCodigo(codigoTarget) }
+
+    val nombreAsignatura = asignaturaBD?.nombre ?: when (codigoTarget) {
+        "DER-101", "DPE201" -> "Derecho Penal I"
+        "PRO-201", "GAP202" -> "Procedimientos Policiales"
+        "DDHH-102", "DOI203" -> "Derechos Humanos"
+        else -> "Asignatura ($codigoTarget)"
+    }
+
+    val docenteAsignatura = asignaturaBD?.docente ?: "Prof. Laura Docente"
     val progresoAsignatura = asignaturaBD?.progreso ?: 62
 
-    // Agrupar materiales por Unidad dinámicamente desde SQLite
-    val materialesPorUnidad = remember(materialesBD) {
+    // Agrupar materiales por Unidad dinámicamente desde SQLite con clave de lista
+    val materialesPorUnidad = remember(materialesBD.toList()) {
         if (materialesBD.isNotEmpty()) {
             materialesBD.groupBy { it.unidad }
         } else {

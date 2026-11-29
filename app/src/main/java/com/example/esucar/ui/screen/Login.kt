@@ -310,21 +310,38 @@ fun PantallaLogin(navController: NavController) {
                                     }
 
                                 } else {
-                                    android.util.Log.e(
-                                        "ESUCAR_LOGIN",
-                                        "HTTP ${respuestaLogin.code()} - ${respuestaLogin.errorBody()?.string()}"
-                                    )
-
-                                    mensajeError = "No se pudo iniciar sesión. Revisaremos el error."
+                                    // Fallback a SQLite local cuando falla la API remota
+                                    val usuarioLocal = databaseHelper.iniciarSesion(correoIngresado, contrasenaIngresada)
+                                    if (usuarioLocal != null) {
+                                        if (usuarioLocal.perfil == "Docente") {
+                                            navController.navigate("inicio_docente") {
+                                                popUpTo("portada") { inclusive = false }
+                                            }
+                                        } else {
+                                            navController.navigate("inicio_estudiante") {
+                                                popUpTo("portada") { inclusive = false }
+                                            }
+                                        }
+                                    } else {
+                                        mensajeError = "Credenciales incorrectas"
+                                    }
                                 }
                             } catch (e: Exception) {
-                                android.util.Log.e(
-                                    "ESUCAR_LOGIN",
-                                    "Error al iniciar sesión",
-                                    e
-                                )
-                                mensajeError =
-                                    "Error de conexión"
+                                // Fallback a SQLite local sin conexion a internet
+                                val usuarioLocal = databaseHelper.iniciarSesion(correoIngresado, contrasenaIngresada)
+                                if (usuarioLocal != null) {
+                                    if (usuarioLocal.perfil == "Docente") {
+                                        navController.navigate("inicio_docente") {
+                                            popUpTo("portada") { inclusive = false }
+                                        }
+                                    } else {
+                                        navController.navigate("inicio_estudiante") {
+                                            popUpTo("portada") { inclusive = false }
+                                        }
+                                    }
+                                } else {
+                                    mensajeError = "Error de conexión y sin datos locales"
+                                }
                             } finally {
                                 iniciandoSesion = false
                             }
