@@ -123,11 +123,7 @@ fun PantallaResponderConsulta(
                             color = verde
                         )
                         Text(
-                            text = "Asignatura: ${consulta.asignatura} • Consulta #${
-                                consulta.id.take(
-                                    8
-                                )
-                            }",
+                            text = "Asignatura: ${consulta.asignatura}",
                             fontSize = 12.sp,
                             color = Color.Gray
                         )
