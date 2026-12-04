@@ -98,18 +98,6 @@ interface ApiService {
         @Header("Authorization") token: String?
     ): Response<List<com.example.esucar.model.AsignaturaResponse>>
 
-    @GET("rest/v1/progreso_estudiante?select=*")
-    suspend fun obtenerProgreso(
-        @Header("Authorization") token: String?
-    ): Response<List<com.example.esucar.model.ProgresoResponse>>
-
-    @POST("rest/v1/progreso_estudiante?on_conflict=estudiante_id,codigo_asignatura")
-    suspend fun guardarProgreso(
-        @Header("Authorization") token: String?,
-        @Header("Prefer") prefer: String = "resolution=merge-duplicates",
-        @Body request: com.example.esucar.model.ProgresoRequest
-    ): Response<ResponseBody>
-
 
     @GET("rest/v1/progreso_unidades?select=*")
     suspend fun obtenerProgresoUnidades(

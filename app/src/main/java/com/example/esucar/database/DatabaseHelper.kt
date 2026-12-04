@@ -124,7 +124,7 @@ class DatabaseHelper(context: Context) :
         // y que además duplicaba las asignaturas al sincronizar, en vez de la real DOI-203).
         val listaAsignaturas = listOf(
             Asignatura("DER-101", "Derecho Penal I", "Jurídica", "Prof. Juan Ramírez", 1, 4, 3, 75),
-            Asignatura("PRO-201", "Procedimientos Policiales", "Operativa", "Prof. Carlos Mendoza", 2, 4, 2, 50),
+            Asignatura("PRO-201", "Procedimientos Policiales", "Operativa", "Prof. Carlos Mendoza", 1, 4, 2, 50),
             Asignatura("DDHH-102", "Derechos Humanos", "Jurídica", "Prof. Ana María Silva", 1, 3, 3, 100),
             Asignatura("DOI-203", "Doctrina Institucional", "Institucional", "Prof. Roberto Gómez", 1, 4, 1, 25)
         )
@@ -577,6 +577,20 @@ class DatabaseHelper(context: Context) :
         val db = writableDatabase
         val datos = ContentValues().apply { put("estado", "Leído") }
         val filas = db.update("materiales", datos, "id = ?", arrayOf(id.toString()))
+        return filas > 0
+    }
+
+    fun marcarMaterialComoPendiente(id: Int): Boolean {
+        val db = writableDatabase
+        val datos = ContentValues().apply {
+            put("estado", "Pendiente")
+        }
+        val filas = db.update(
+            "materiales",
+            datos,
+            "id = ?",
+            arrayOf(id.toString())
+        )
         return filas > 0
     }
 

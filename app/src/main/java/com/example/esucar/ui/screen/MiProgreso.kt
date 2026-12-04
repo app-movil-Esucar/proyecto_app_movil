@@ -18,7 +18,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.example.esucar.data.AsignaturaRepository
-import com.example.esucar.data.ProgresoRepository
 import com.example.esucar.data.SesionUsuario
 import com.example.esucar.database.DatabaseHelper
 import com.example.esucar.network.RetrofitClient
@@ -29,7 +28,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
+import androidx.compose.foundation.clickable
 
 data class ProgresoAsignaturaItem(
     val codigo: String,
@@ -108,15 +107,16 @@ fun PantallaMiProgreso(navController: NavController) {
             } else {
                 0
             }
-// Mantener las estadísticas independientes de materiales
-            val progresoMateriales =
-                ProgresoRepository.obtenerProgresoRemoto(context)
-                    .getOrNull() ?: emptyMap()
-            val sumaLeidos = progresoMateriales.values.sumOf {
-                it.materiales_leidos
+
+            val materialesLocales = asignaturas.flatMap { asignatura ->
+                databaseHelper.obtenerMaterialesPorAsignatura(
+                    asignatura.codigo
+                )
             }
-            val sumaTotal = progresoMateriales.values.sumOf {
-                it.total_materiales
+            val sumaTotal = materialesLocales.size
+            val sumaLeidos = materialesLocales.count { material ->
+                material.estado == "Leído" ||
+                        material.estado == "Revisado"
             }
 
             val dudas = try {
@@ -301,7 +301,13 @@ fun PantallaMiProgreso(navController: NavController) {
                 ) {
                     listaProgresos.forEach { item ->
                         Card(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    navController.navigate(
+                                        "detalle_asignatura/${item.codigo}"
+                                    )
+                                },
                             shape = RoundedCornerShape(12.dp),
                             colors = CardDefaults.cardColors(containerColor = Color.White),
                             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)

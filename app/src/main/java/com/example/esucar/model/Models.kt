@@ -92,21 +92,6 @@ data class AsignaturaResponse(
     val progreso: Int = 0
 )
 
-data class ProgresoRequest(
-    val estudiante_id: String,
-    val codigo_asignatura: String,
-    val materiales_leidos: Int,
-    val total_materiales: Int,
-    val porcentaje: Int
-)
-
-data class ProgresoResponse(
-    val codigo_asignatura: String = "",
-    val materiales_leidos: Int = 0,
-    val total_materiales: Int = 0,
-    val porcentaje: Int = 0
-)
-
 
 data class ProgresoUnidadRequest(
     val estudiante_id: String,

@@ -75,7 +75,7 @@ fun TarjetaAvanceSemestre(
                 Spacer(modifier = Modifier.width(16.dp))
                 Column {
                     Text(
-                        text = "Mi avance del semestre",
+                        text = "Mi avance académico",
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp,
                         color = Color(0xFF172B20)

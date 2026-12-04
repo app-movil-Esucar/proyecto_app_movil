@@ -169,7 +169,7 @@ fun PantallaDetalleAsignatura(
             ) {
                 IconButton(
                     onClick = {
-                        navController.navigate("mis_asignaturas")
+                        navController.popBackStack()
                     }
                 ) {
                     Icon(

@@ -336,6 +336,51 @@ fun PantallaDetalleMaterial(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
+            if (materialObj != null) {
+                Text(
+                    text = "Estado del documento: ${materialObj?.estado}",
+                    fontSize = 13.sp,
+                    color = Color.DarkGray
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                if (
+                    materialObj?.estado == "Leído" ||
+                    materialObj?.estado == "Revisado"
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            val matId = materialObj?.id ?: 0
+                            if (matId > 0) {
+                                scope.launch {
+                                    val actualizado = withContext(Dispatchers.IO) {
+                                        databaseHelper.marcarMaterialComoPendiente(matId)
+                                    }
+                                    if (actualizado) {
+                                        materialObj = materialObj?.copy(
+                                            estado = "Pendiente"
+                                        )
+                                        Toast.makeText(
+                                            context,
+                                            "Documento marcado como pendiente",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    } else {
+                                        Toast.makeText(
+                                            context,
+                                            "No se pudo actualizar el documento",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Volver a pendiente")
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+            }
 
             // Tarjeta Informativa Offline
             Card(

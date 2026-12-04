@@ -33,7 +33,7 @@ fun PantallaMisAsignaturas(navController: NavController) {
     val fondo = Color(0xFFF1F3F0)
     val verde = Color(0xFF104D30)
     var busqueda by remember { mutableStateOf("") }
-    var semestreSeleccionado by remember { mutableIntStateOf(1) }
+
     val asignaturas = remember {
         mutableStateListOf<Asignatura>().apply {
             addAll(databaseHelper.obtenerAsignaturas())
@@ -82,11 +82,15 @@ fun PantallaMisAsignaturas(navController: NavController) {
         }
     }
 
-
     val asignaturasFiltradas = asignaturas.filter { asignatura ->
-        (asignatura.semestre == semestreSeleccionado || semestreSeleccionado == 0) &&
-                (asignatura.nombre.contains(busqueda.trim(), ignoreCase = true) ||
-                        asignatura.codigo.contains(busqueda.trim(), ignoreCase = true))
+        asignatura.nombre.contains(
+            busqueda.trim(),
+            ignoreCase = true
+        ) ||
+                asignatura.codigo.contains(
+                    busqueda.trim(),
+                    ignoreCase = true
+                )
     }
 
     Scaffold(
@@ -112,7 +116,7 @@ fun PantallaMisAsignaturas(navController: NavController) {
                 color = Color(0xFF172B20)
             )
             Text(
-                text = "Semestre $semestreSeleccionado · ${asignaturasFiltradas.size} asignaturas",
+                text = "${asignaturasFiltradas.size} asignaturas disponibles",
                 fontSize = 12.sp,
                 color = Color.Gray
             )
@@ -133,31 +137,11 @@ fun PantallaMisAsignaturas(navController: NavController) {
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                for (semestre in 1..4) {
-                    Button(
-                        onClick = { semestreSeleccionado = semestre },
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 8.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (semestreSeleccionado == semestre) verde else Color.White,
-                            contentColor = if (semestreSeleccionado == semestre) Color.White else verde
-                        )
-                    ) {
-                        Text(text = "Sem.$semestre", fontSize = 11.sp)
-                    }
-                }
-            }
-
             Spacer(modifier = Modifier.height(16.dp))
 
             if (asignaturasFiltradas.isEmpty()) {
                 Text(
-                    text = "No se encontraron asignaturas para el Semestre $semestreSeleccionado",
+                    text = "No se encontraron asignaturas",
                     fontSize = 14.sp,
                     color = Color.Gray
                 )

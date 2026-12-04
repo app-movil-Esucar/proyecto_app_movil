@@ -15,7 +15,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
-import com.example.esucar.data.ProgresoRepository
 import com.example.esucar.data.SesionUsuario
 import com.example.esucar.database.DatabaseHelper
 import com.example.esucar.ui.components.BarraNavegacionEstudiante
@@ -111,18 +110,22 @@ fun PantallaInicioEstudiante(navController: NavController) {
                 )
             }
         }
-        // Conservar las estadísticas de documentos leídos
-        val progresoMateriales =
-            ProgresoRepository.obtenerProgresoRemoto(context)
-                .getOrNull()
-                ?: emptyMap()
-        materialesLeidos = progresoMateriales.values.sumOf {
-            it.materiales_leidos
+
+        val codigosAsignaturas = asignaturasBD.map {
+            it.codigo
         }
-        val totalMateriales = progresoMateriales.values.sumOf {
-            it.total_materiales
+        val materialesLocales = withContext(Dispatchers.IO) {
+            codigosAsignaturas.flatMap { codigo ->
+                databaseHelper.obtenerMaterialesPorAsignatura(codigo)
+            }
         }
-        materialesPendientes = totalMateriales - materialesLeidos
+        materialesLeidos = materialesLocales.count { material ->
+            material.estado == "Leído" ||
+                    material.estado == "Revisado"
+        }
+        materialesPendientes =
+            materialesLocales.size - materialesLeidos
+
     }
 // Calcular avance del semestre 1 según los checkbox
     val asignaturasSemestre = asignaturasBD.filter {
