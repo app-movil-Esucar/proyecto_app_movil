@@ -59,26 +59,65 @@ fun PantallaMiProgreso(navController: NavController) {
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
             AsignaturaRepository.sincronizarAsignaturas(context, databaseHelper)
-            ProgresoRepository.sincronizarTodo(context, databaseHelper)
 
-            val progresoRemoto = ProgresoRepository.obtenerProgresoRemoto(context).getOrNull() ?: emptyMap()
             val asignaturas = databaseHelper.obtenerAsignaturas()
-
+            val token = RetrofitClient.tokenSesion
+            val progresoUnidades = if (!token.isNullOrBlank()) {
+                try {
+                    val respuesta =
+                        RetrofitClient.apiService.obtenerProgresoUnidades(
+                            token = "Bearer $token"
+                        )
+                    if (respuesta.isSuccessful) {
+                        respuesta.body().orEmpty()
+                    } else {
+                        emptyList()
+                    }
+                } catch (e: Exception) {
+                    emptyList()
+                }
+            } else {
+                emptyList()
+            }
             val items = asignaturas.map { asig ->
-                val remoto = progresoRemoto[asig.codigo]
-                val pct = (remoto?.porcentaje ?: 0).coerceIn(0, 100) / 100f
+                val total = asig.totalUnidades.coerceAtLeast(0)
+                val completadas = progresoUnidades.count { unidad ->
+                    unidad.codigo_asignatura == asig.codigo &&
+                            unidad.completada &&
+                            unidad.numero_unidad in 1..total
+                }
+                val porcentaje = if (total > 0) {
+                    completadas.toFloat() / total
+                } else {
+                    0f
+                }
                 ProgresoAsignaturaItem(
                     codigo = asig.codigo,
                     nombre = asig.nombre,
-                    porcentaje = pct,
-                    unidadesTotal = asig.totalUnidades,
-                    unidadesCompletadas = (pct * asig.totalUnidades).roundToInt()
+                    porcentaje = porcentaje,
+                    unidadesTotal = total,
+                    unidadesCompletadas = completadas
                 )
             }
-
-            val sumaLeidos = progresoRemoto.values.sumOf { it.materiales_leidos }
-            val sumaTotal = progresoRemoto.values.sumOf { it.total_materiales }
-            val avance = if (sumaTotal > 0) sumaLeidos * 100 / sumaTotal else 0
+            val totalUnidades = items.sumOf { it.unidadesTotal }
+            val totalCompletadas = items.sumOf {
+                it.unidadesCompletadas
+            }
+            val avance = if (totalUnidades > 0) {
+                totalCompletadas * 100 / totalUnidades
+            } else {
+                0
+            }
+// Mantener las estadísticas independientes de materiales
+            val progresoMateriales =
+                ProgresoRepository.obtenerProgresoRemoto(context)
+                    .getOrNull() ?: emptyMap()
+            val sumaLeidos = progresoMateriales.values.sumOf {
+                it.materiales_leidos
+            }
+            val sumaTotal = progresoMateriales.values.sumOf {
+                it.total_materiales
+            }
 
             val dudas = try {
                 val tokenAuth = "Bearer ${RetrofitClient.tokenSesion ?: RetrofitClient.API_KEY}"
@@ -160,7 +199,7 @@ fun PantallaMiProgreso(navController: NavController) {
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "$materialesLeidosTotal de $materialesTotalTotal materiales",
+                            text = "${listaProgresos.sumOf { it.unidadesCompletadas }} de ${listaProgresos.sumOf { it.unidadesTotal }} unidades",
                             color = Color.White,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium

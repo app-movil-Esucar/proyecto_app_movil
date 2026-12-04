@@ -16,6 +16,9 @@ import com.example.esucar.model.ConsultaResponse
 import com.example.esucar.model.MensajeRequest
 import retrofit2.http.Query
 import com.example.esucar.model.MensajeResponse
+import com.example.esucar.model.ProgresoUnidadRequest
+import com.example.esucar.model.ProgresoUnidadResponse
+import retrofit2.http.Headers
 
 interface ApiService {
 
@@ -106,4 +109,20 @@ interface ApiService {
         @Header("Prefer") prefer: String = "resolution=merge-duplicates",
         @Body request: com.example.esucar.model.ProgresoRequest
     ): Response<ResponseBody>
+
+
+    @GET("rest/v1/progreso_unidades?select=*")
+    suspend fun obtenerProgresoUnidades(
+        @Header("Authorization") token: String,
+        @Query("codigo_asignatura") codigo: String? = null
+    ): Response<List<ProgresoUnidadResponse>>
+
+
+    @Headers("Prefer: resolution=merge-duplicates")
+    @POST("rest/v1/progreso_unidades")
+    suspend fun guardarProgresoUnidad(
+        @Header("Authorization") token: String,
+        @Body request: ProgresoUnidadRequest
+    ): Response<Void>
+
 }

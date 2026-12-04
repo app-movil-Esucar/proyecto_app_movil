@@ -19,6 +19,7 @@ fun TarjetaAsignatura(
     unidadActual: Int,
     totalUnidades: Int,
     progreso: Int,
+    progresoDisponible: Boolean = true,
     onClick: () -> Unit = {}
 ) {
     val verde = Color(0xFF104D30)
@@ -61,23 +62,28 @@ fun TarjetaAsignatura(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            Text(
-                text = "Unidad $unidadActual de $totalUnidades",
-                fontSize = 11.sp,
-                color = Color.Gray
+            if (progresoDisponible) {
+                Text(
+                    text = "Unidad $unidadActual de $totalUnidades",
+                    fontSize = 11.sp,
+                    color = Color.Gray
             )
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            LinearProgressIndicator(
-                progress = { porcentaje / 100f },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(5.dp),
-                color = verde,
-                trackColor = Color(0xFFE1E6E2),
-                strokeCap = androidx.compose.ui.graphics.StrokeCap.Round
-            )
+                Spacer(modifier = Modifier.height(6.dp))
+                LinearProgressIndicator(
+                    progress = { porcentaje / 100f },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp),
+                    color = verde,
+                    trackColor = Color(0xFFE1E6E2),
+                    strokeCap = androidx.compose.ui.graphics.StrokeCap.Round)
+            } else {
+                Text(
+                    text = "Progreso no disponible",
+                    fontSize = 11.sp,
+                    color = Color.Gray
+                )
+            }
         }
     }
 }

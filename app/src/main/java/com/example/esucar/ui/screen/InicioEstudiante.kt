@@ -26,6 +26,9 @@ import com.example.esucar.ui.components.TarjetaAvanceSemestre
 import com.example.esucar.network.RetrofitClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.example.esucar.data.AsignaturaRepository
+import com.example.esucar.model.Asignatura
+import com.example.esucar.model.ProgresoUnidadResponse
 
 @Composable
 fun PantallaInicioEstudiante(navController: NavController) {
@@ -34,41 +37,111 @@ fun PantallaInicioEstudiante(navController: NavController) {
 
     val fondo = Color(0xFFF1F3F0)
     val verde = Color(0xFF104D30)
-
-    val asignaturasBD = remember { databaseHelper.obtenerAsignaturas() }
-
-    var avancePct by remember { mutableIntStateOf(0) }
-    var materialesLeidos by remember { mutableIntStateOf(0) }
-    var materialesPendientes by remember { mutableIntStateOf(0) }
-    var consultasAbiertas by remember { mutableIntStateOf(0) }
-
-    // Progreso real del estudiante para la tarjeta de avance del semestre (antes mostraba
-    // valores fijos: 62%, 18 revisados, 13 pendientes, 2 consultas).
+    val asignaturasBD = remember {
+        mutableStateListOf<Asignatura>().apply {
+            addAll(databaseHelper.obtenerAsignaturas())
+        }
+    }
+    val unidadesGuardadas = remember {
+        mutableStateListOf<ProgresoUnidadResponse>()
+    }
+    var progresoDisponible by remember {
+        mutableStateOf(false)
+    }
+    var materialesLeidos by remember {
+        mutableIntStateOf(0)
+    }
+    var materialesPendientes by remember {
+        mutableIntStateOf(0)
+    }
+    var consultasAbiertas by remember {
+        mutableIntStateOf(0)
+    }
     LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) {
-            val progresoRemoto = ProgresoRepository.obtenerProgresoRemoto(context).getOrNull() ?: emptyMap()
-            val leidos = progresoRemoto.values.sumOf { it.materiales_leidos }
-            val total = progresoRemoto.values.sumOf { it.total_materiales }
-            val pct = if (total > 0) leidos * 100 / total else 0
-
-            val consultas = try {
-                val tokenAuth = "Bearer ${RetrofitClient.tokenSesion ?: RetrofitClient.API_KEY}"
-                val resp = RetrofitClient.apiService.obtenerConsultas(tokenAuth)
-                if (resp.isSuccessful) {
-                    val lista = resp.body() ?: emptyList()
-                    lista.count { it.estado != "Respondida" }
-                } else 0
+        // Actualizar el catálogo de asignaturas
+        val asignaturasActualizadas = withContext(Dispatchers.IO) {
+            AsignaturaRepository.sincronizarAsignaturas(
+                context,
+                databaseHelper
+            )
+            databaseHelper.obtenerAsignaturas()
+        }
+        asignaturasBD.clear()
+        asignaturasBD.addAll(asignaturasActualizadas)
+        // Recuperar las unidades completadas
+        progresoDisponible = false
+        val token = RetrofitClient.tokenSesion
+        if (!token.isNullOrBlank()) {
+            try {
+                val respuesta =
+                    RetrofitClient.apiService.obtenerProgresoUnidades(
+                        token = "Bearer $token"
+                    )
+                if (respuesta.isSuccessful) {
+                    unidadesGuardadas.clear()
+                    unidadesGuardadas.addAll(
+                        respuesta.body().orEmpty()
+                    )
+                    progresoDisponible = true
+                }
             } catch (e: Exception) {
-                0
+                android.util.Log.e(
+                    "ESUCAR_INICIO",
+                    "Error al recuperar unidades",
+                    e
+                )
             }
-
-            withContext(Dispatchers.Main) {
-                avancePct = pct
-                materialesLeidos = leidos
-                materialesPendientes = total - leidos
-                consultasAbiertas = consultas
+            // Mantener el conteo de consultas abiertas
+            try {
+                val respuesta =
+                    RetrofitClient.apiService.obtenerConsultas(
+                        "Bearer $token"
+                    )
+                if (respuesta.isSuccessful) {
+                    consultasAbiertas =
+                        respuesta.body().orEmpty().count {
+                            it.estado != "Respondida"
+                        }
+                }
+            } catch (e: Exception) {
+                android.util.Log.e(
+                    "ESUCAR_INICIO",
+                    "Error al recuperar consultas",
+                    e
+                )
             }
         }
+        // Conservar las estadísticas de documentos leídos
+        val progresoMateriales =
+            ProgresoRepository.obtenerProgresoRemoto(context)
+                .getOrNull()
+                ?: emptyMap()
+        materialesLeidos = progresoMateriales.values.sumOf {
+            it.materiales_leidos
+        }
+        val totalMateriales = progresoMateriales.values.sumOf {
+            it.total_materiales
+        }
+        materialesPendientes = totalMateriales - materialesLeidos
+    }
+// Calcular avance del semestre 1 según los checkbox
+    val asignaturasSemestre = asignaturasBD.filter {
+        it.semestre == 1
+    }
+    val totalUnidadesGeneral = asignaturasBD.sumOf {
+        it.totalUnidades.coerceAtLeast(0)
+    }
+    val unidadesCompletadasGeneral = unidadesGuardadas.count { unidad ->
+        unidad.completada &&
+                asignaturasBD.any { asignatura ->
+                    asignatura.codigo == unidad.codigo_asignatura &&
+                            unidad.numero_unidad in 1..asignatura.totalUnidades
+                }
+    }
+    val avancePct = if (totalUnidadesGeneral > 0) {
+        unidadesCompletadasGeneral * 100 / totalUnidadesGeneral
+    } else {
+        0
     }
 
     Scaffold(
@@ -109,14 +182,22 @@ fun PantallaInicioEstudiante(navController: NavController) {
                     .padding(16.dp)
             ) {
                 // Avance del semestre
-                TarjetaAvanceSemestre(
-                    porcentaje = avancePct,
-                    revisados = materialesLeidos,
-                    pendientes = materialesPendientes,
-                    consultas = consultasAbiertas,
-                    semestre = "Semestre 1",
-                    asignaturas = asignaturasBD.size
-                )
+                if (progresoDisponible) {
+                    TarjetaAvanceSemestre(
+                        porcentaje = avancePct,
+                        revisados = materialesLeidos,
+                        pendientes = materialesPendientes,
+                        consultas = consultasAbiertas,
+                        semestre = "Todas las asignaturas",
+                        asignaturas = asignaturasBD.size
+                    )
+                } else {
+                    Text(
+                        text = "Progreso no disponible. Revisa tu conexión.",
+                        color = Color.Gray,
+                        fontSize = 13.sp
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(24.dp))
 
@@ -136,23 +217,38 @@ fun PantallaInicioEstudiante(navController: NavController) {
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        asignaturasBD.take(2).forEach { asig ->
+
+                        asignaturasSemestre.take(2).forEach { asig ->
+                            val total = asig.totalUnidades.coerceAtLeast(0)
+                            val completadas = unidadesGuardadas.count { unidad ->
+                                unidad.codigo_asignatura == asig.codigo &&
+                                        unidad.completada &&
+                                        unidad.numero_unidad in 1..total
+                            }
+                            val porcentaje = if (total > 0) {
+                                completadas * 100 / total
+                            } else {
+                                0
+                            }
                             Box(modifier = Modifier.weight(1f)) {
                                 TarjetaAsignatura(
                                     codigo = asig.codigo,
                                     nombre = asig.nombre,
-                                    unidadActual = asig.unidadesCompletadas,
-                                    totalUnidades = asig.totalUnidades,
-                                    progreso = asig.progreso,
+                                    unidadActual = completadas,
+                                    totalUnidades = total,
+                                    progreso = porcentaje,
+                                    progresoDisponible = progresoDisponible,
                                     onClick = {
-                                        navController.navigate("detalle_asignatura/${asig.codigo}")
+                                        navController.navigate(
+                                            "detalle_asignatura/${asig.codigo}"
+                                        )
                                     }
                                 )
                             }
                         }
+
                     }
                 }
-
                 Spacer(modifier = Modifier.height(24.dp))
 
                 // Novedades

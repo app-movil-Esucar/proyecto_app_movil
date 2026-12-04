@@ -98,12 +98,12 @@ fun TarjetaAvanceSemestre(
             ) {
                 IndicadorAvance(
                     cantidad = revisados,
-                    etiqueta = "Revisados",
+                    etiqueta = "Docs leídos",
                     color = verde
                 )
                 IndicadorAvance(
                     cantidad = pendientes,
-                    etiqueta = "Pendientes",
+                    etiqueta = "Docs pendientes",
                     color = naranja
                 )
                 IndicadorAvance(

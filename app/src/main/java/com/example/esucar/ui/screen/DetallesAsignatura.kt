@@ -28,6 +28,9 @@ import com.example.esucar.database.DatabaseHelper
 import com.example.esucar.model.MaterialEstudio
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.example.esucar.network.RetrofitClient
+import com.example.esucar.model.ProgresoUnidadRequest
+import kotlinx.coroutines.launch
 
 @Composable
 fun PantallaDetalleAsignatura(
@@ -71,24 +74,66 @@ fun PantallaDetalleAsignatura(
     val nombreAsignatura = asignaturaBD?.nombre ?: "Asignatura ($codigoTarget)"
 
     val docenteAsignatura = asignaturaBD?.docente ?: "Prof. Laura Docente"
-    val progresoAsignatura = asignaturaBD?.progreso ?: 62
 
     // Agrupar materiales por Unidad dinámicamente desde SQLite con clave de lista
-    val materialesPorUnidad = remember(materialesBD.toList()) {
-        if (materialesBD.isNotEmpty()) {
-            materialesBD.groupBy { it.unidad }
-        } else {
-            mapOf(
-                "Unidad 1" to listOf(
-                    MaterialEstudio("Introducción a la asignatura", "Revisado", codigoAsignatura = codigo, unidad = "Unidad 1"),
-                    MaterialEstudio("Conceptos fundamentales", "Revisado", codigoAsignatura = codigo, unidad = "Unidad 1")
-                ),
-                "Unidad 2" to listOf(
-                    MaterialEstudio("Marco legal y reglamentos", "Pendiente", codigoAsignatura = codigo, unidad = "Unidad 2"),
-                    MaterialEstudio("Casos de estudio prácticos", "Pendiente", codigoAsignatura = codigo, unidad = "Unidad 2")
-                )
-            )
+
+    val materialesPorUnidad = remember(
+        materialesBD.toList(),
+        asignaturaBD?.totalUnidades
+    ) {
+        val cantidadUnidades =
+            asignaturaBD?.totalUnidades?.coerceAtLeast(0) ?: 0
+        val materialesAgrupados = materialesBD.groupBy {
+            it.unidad.trim()
         }
+        (1..cantidadUnidades).associate { numero ->
+            val nombreUnidad = "Unidad $numero"
+
+            nombreUnidad to materialesAgrupados[nombreUnidad].orEmpty()
+        }
+    }
+    val scope = rememberCoroutineScope()
+    var guardandoProgreso by remember {
+        mutableStateOf(false)
+    }
+    val unidadesMarcadas = remember(codigoTarget) {
+        mutableStateMapOf<Int, Boolean>()
+    }
+    LaunchedEffect(codigoTarget) {
+        val token = RetrofitClient.tokenSesion
+        if (!token.isNullOrBlank()) {
+            try {
+                val respuesta =
+                    RetrofitClient.apiService.obtenerProgresoUnidades(
+                        token = "Bearer $token",
+                        codigo = "eq.$codigoTarget"
+                    )
+                if (respuesta.isSuccessful) {
+                    unidadesMarcadas.clear()
+                    respuesta.body().orEmpty().forEach { unidad ->
+                        unidadesMarcadas[unidad.numero_unidad] =
+                            unidad.completada
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.e(
+                    "ESUCAR_PROGRESO",
+                    "Error al recuperar unidades completadas",
+                    e
+                )
+            }
+        }
+    }
+
+    val totalUnidades = asignaturaBD?.totalUnidades
+        ?.coerceAtLeast(0) ?: 0
+    val unidadesCompletadas = (1..totalUnidades).count { numero ->
+        unidadesMarcadas[numero] == true
+    }
+    val progresoAsignatura = if (totalUnidades > 0) {
+        unidadesCompletadas * 100 / totalUnidades
+    } else {
+        0
     }
 
     Scaffold(
@@ -178,23 +223,95 @@ fun PantallaDetalleAsignatura(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                var indexUnidad = 1
-                materialesPorUnidad.forEach { (nombreUnidad, listaMat) ->
-                    val leidos = listaMat.count { it.estado == "Leído" || it.estado == "Revisado" }
-                    val total = listaMat.size
 
-                    TarjetaUnidad(
-                        numero = indexUnidad,
-                        titulo = nombreUnidad,
-                        avance = "$leidos/$total",
-                        contenido = listaMat,
-                        onMaterialClick = { nombreMaterial ->
-                            navController.navigate(
-                                "detalle_material/${Uri.encode(nombreMaterial)}?codigo=$codigo&unidad=$indexUnidad"
-                            )
+                materialesPorUnidad.forEach { (nombreUnidad, listaMat) ->
+                    val numeroUnidad = nombreUnidad
+                        .substringAfter("Unidad ", "")
+                        .trim()
+                        .toIntOrNull()
+                    if (numeroUnidad != null) {
+                        val leidos = listaMat.count {
+                            it.estado == "Leído" || it.estado == "Revisado"
                         }
-                    )
-                    indexUnidad++
+                        val total = listaMat.size
+                        TarjetaUnidad(
+                            numero = numeroUnidad,
+                            titulo = nombreUnidad,
+                            avance = "$leidos/$total",
+                            contenido = listaMat,
+                            completada = unidadesMarcadas[numeroUnidad] == true,
+                            onCompletadaChange = { marcada ->
+                                val token = RetrofitClient.tokenSesion
+                                if (token.isNullOrBlank()) {
+                                    Toast.makeText(
+                                        context,
+                                        "Debes iniciar sesión nuevamente",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                } else if (!guardandoProgreso) {
+                                    scope.launch {
+                                        guardandoProgreso = true
+                                        try {
+                                            val respuestaPerfil =
+                                                RetrofitClient.apiService.obtenerPerfil(
+                                                    "Bearer $token"
+                                                )
+                                            val perfil = if (respuestaPerfil.isSuccessful) {
+                                                respuestaPerfil.body()?.firstOrNull()
+                                            } else {
+                                                null
+                                            }
+                                            if (perfil?.rol != "Estudiante") {
+                                                Toast.makeText(
+                                                    context,
+                                                    "No se pudo identificar al estudiante",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            } else {
+                                                val respuesta =
+                                                    RetrofitClient.apiService.guardarProgresoUnidad(
+                                                        token = "Bearer $token",
+                                                        request = ProgresoUnidadRequest(
+                                                            estudiante_id = perfil.id,
+                                                            codigo_asignatura = codigoTarget,
+                                                            numero_unidad = numeroUnidad,
+                                                            completada = marcada
+                                                        )
+                                                    )
+                                                if (respuesta.isSuccessful) {
+                                                    unidadesMarcadas[numeroUnidad] = marcada
+                                                } else {
+                                                    Toast.makeText(
+                                                        context,
+                                                        "Error al guardar: ${respuesta.code()}",
+                                                        Toast.LENGTH_LONG
+                                                    ).show()
+                                                }
+                                            }
+                                        } catch (e: Exception) {
+                                            Toast.makeText(
+                                                context,
+                                                "Error de conexión con Supabase",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        } finally {
+                                            guardandoProgreso = false
+                                        }
+                                    }
+                                }
+                            },
+                            onMaterialClick = { nombreMaterial ->
+                                navController.navigate(
+                                    "detalle_material/${Uri.encode(nombreMaterial)}?codigo=$codigo&unidad=$numeroUnidad"
+                                )
+                            }
+                        )
+                    } else {
+                        Text(
+                            text = "Unidad no reconocida: $nombreUnidad",
+                            color = Color.Red
+                        )
+                    }
                 }
             }
         }
@@ -208,6 +325,8 @@ private fun TarjetaUnidad(
     titulo: String,
     avance: String,
     contenido: List<MaterialEstudio>,
+    completada: Boolean,
+    onCompletadaChange: (Boolean) -> Unit,
     onMaterialClick: (String) -> Unit
 ) {
     var expandida by remember { mutableStateOf(true) }
@@ -255,6 +374,14 @@ private fun TarjetaUnidad(
                     color = verde
                 )
 
+                Checkbox(
+                    checked = completada,
+                    onCheckedChange = onCompletadaChange,
+                    colors = CheckboxDefaults.colors(
+                        checkedColor = verde
+                    )
+                )
+
                 Spacer(modifier = Modifier.width(8.dp))
 
                 Icon(
@@ -266,6 +393,14 @@ private fun TarjetaUnidad(
 
             if (expandida) {
                 HorizontalDivider()
+                if (contenido.isEmpty()) {
+                    Text(
+                        text = "Aún no hay materiales publicados",
+                        fontSize = 12.sp,
+                        color = Color.Gray,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
 
                 contenido.forEach { material ->
                     Row(

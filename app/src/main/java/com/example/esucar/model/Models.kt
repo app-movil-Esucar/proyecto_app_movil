@@ -108,5 +108,21 @@ data class ProgresoResponse(
 )
 
 
+data class ProgresoUnidadRequest(
+    val estudiante_id: String,
+    val codigo_asignatura: String,
+    val numero_unidad: Int,
+    val completada: Boolean
+)
+
+data class ProgresoUnidadResponse(
+    val estudiante_id: String,
+    val codigo_asignatura: String,
+    val numero_unidad: Int,
+    val completada: Boolean
+)
+
+
+
 
 

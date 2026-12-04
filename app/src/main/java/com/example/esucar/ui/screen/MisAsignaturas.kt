@@ -19,10 +19,11 @@ import com.example.esucar.database.DatabaseHelper
 import com.example.esucar.ui.components.BarraNavegacionEstudiante
 import com.example.esucar.ui.navegacion.navegarATab
 import com.example.esucar.ui.components.TarjetaAsignatura
-
 import com.example.esucar.model.Asignatura
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.example.esucar.model.ProgresoUnidadResponse
+import com.example.esucar.network.RetrofitClient
 
 @Composable
 fun PantallaMisAsignaturas(navController: NavController) {
@@ -33,21 +34,54 @@ fun PantallaMisAsignaturas(navController: NavController) {
     val verde = Color(0xFF104D30)
     var busqueda by remember { mutableStateOf("") }
     var semestreSeleccionado by remember { mutableIntStateOf(1) }
-
     val asignaturas = remember {
         mutableStateListOf<Asignatura>().apply {
             addAll(databaseHelper.obtenerAsignaturas())
         }
     }
 
+    val unidadesGuardadas = remember {
+        mutableStateListOf<ProgresoUnidadResponse>()
+    }
+    var progresoDisponible by remember {
+        mutableStateOf(false)
+    }
+
     // Sincronizar catálogo de asignaturas desde Supabase PostgreSQL
     LaunchedEffect(Unit) {
-        AsignaturaRepository.sincronizarAsignaturas(context, databaseHelper)
-        withContext(Dispatchers.Main) {
-            asignaturas.clear()
-            asignaturas.addAll(databaseHelper.obtenerAsignaturas())
+        AsignaturaRepository.sincronizarAsignaturas(
+            context,
+            databaseHelper
+        )
+        asignaturas.clear()
+        asignaturas.addAll(
+            databaseHelper.obtenerAsignaturas()
+        )
+        progresoDisponible = false
+        val token = RetrofitClient.tokenSesion
+        if (!token.isNullOrBlank()) {
+            try {
+                val respuesta =
+                    RetrofitClient.apiService.obtenerProgresoUnidades(
+                        token = "Bearer $token"
+                    )
+                if (respuesta.isSuccessful) {
+                    unidadesGuardadas.clear()
+                    unidadesGuardadas.addAll(
+                        respuesta.body().orEmpty()
+                    )
+                    progresoDisponible = true
+                }
+            } catch (e: Exception) {
+                android.util.Log.e(
+                    "ESUCAR_PROGRESO",
+                    "Error al cargar el progreso de asignaturas",
+                    e
+                )
+            }
         }
     }
+
 
     val asignaturasFiltradas = asignaturas.filter { asignatura ->
         (asignatura.semestre == semestreSeleccionado || semestreSeleccionado == 0) &&
@@ -128,19 +162,35 @@ fun PantallaMisAsignaturas(navController: NavController) {
                     color = Color.Gray
                 )
             } else {
+
                 asignaturasFiltradas.forEach { asignatura ->
+                    val total = asignatura.totalUnidades.coerceAtLeast(0)
+                    val completadas = unidadesGuardadas.count { unidad ->
+                        unidad.codigo_asignatura == asignatura.codigo &&
+                                unidad.completada &&
+                                unidad.numero_unidad in 1..total
+                    }
+                    val porcentaje = if (total > 0) {
+                        completadas * 100 / total
+                    } else {
+                        0
+                    }
                     TarjetaAsignatura(
                         codigo = asignatura.codigo,
                         nombre = asignatura.nombre,
-                        unidadActual = asignatura.unidadesCompletadas,
-                        totalUnidades = asignatura.totalUnidades,
-                        progreso = asignatura.progreso,
+                        unidadActual = completadas,
+                        totalUnidades = total,
+                        progreso = porcentaje,
+                        progresoDisponible = progresoDisponible,
                         onClick = {
-                            navController.navigate("detalle_asignatura/${asignatura.codigo}")
+                            navController.navigate(
+                                "detalle_asignatura/${asignatura.codigo}"
+                            )
                         }
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                 }
+
             }
         }
     }
