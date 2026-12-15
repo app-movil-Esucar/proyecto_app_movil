@@ -78,27 +78,60 @@ fun PantallaPublicarMaterial(navController: NavController) {
         }
     }
 
-    val unidades = listOf("Unidad 1", "Unidad 2", "Unidad 3", "Unidad 4")
+    val unidades = listOf("Unidad 1", "Unidad 2", "Unidad 3")
 
-    // Launcher nativo de Android para seleccionar archivos PDF del dispositivo
+
+    // Selector de archivos PDF del dispositivo
     val launcherSelectorArchivo = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) {
+            val nombreDetectado = try {
+                context.contentResolver.query(
+                    uri,
+                    arrayOf(OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    val indice = cursor.getColumnIndex(
+                        OpenableColumns.DISPLAY_NAME
+                    )
+                    if (
+                        indice >= 0 &&
+                        cursor.moveToFirst() &&
+                        !cursor.isNull(indice)
+                    ) {
+                        cursor.getString(indice)
+                    } else {
+                        null
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.e(
+                    "ESUCAR_ARCHIVO",
+                    "Error al obtener nombre del PDF",
+                    e
+                )
+                null
+            }
+            val nombreSeguro =
+                nombreDetectado?.takeIf { it.isNotBlank() }
+                    ?: "Documento_Adjunto.pdf"
             uriArchivoSeleccionado = uri
-            // Obtener el nombre real del archivo
-            val cursor = context.contentResolver.query(uri, null, null, null, null)
-            val nameIndex = cursor?.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-            if (cursor != null && cursor.moveToFirst() && nameIndex != null && nameIndex >= 0) {
-                nombreArchivoSeleccionado = cursor.getString(nameIndex)
-                cursor.close()
-            } else {
-                nombreArchivoSeleccionado = "Documento_Adjunto.pdf"
-            }
+            nombreArchivoSeleccionado = nombreSeguro
             if (titulo.isBlank()) {
-                titulo = nombreArchivoSeleccionado.substringBeforeLast(".")
+                titulo = nombreSeguro.substringBeforeLast(
+                    ".",
+                    nombreSeguro
+                )
             }
-            Toast.makeText(context, "Archivo seleccionado: $nombreArchivoSeleccionado", Toast.LENGTH_SHORT).show()
+            mensajeError = ""
+            Toast.makeText(
+                context,
+                "Archivo seleccionado: $nombreSeguro",
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
@@ -286,10 +319,20 @@ fun PantallaPublicarMaterial(navController: NavController) {
                                                     .replace("[^a-zA-Z0-9._-]".toRegex(), "_")
                                                 archivoGuardado = File(carpeta, nombreSanitizado)
 
-                                                context.contentResolver.openInputStream(uriArchivoSeleccionado!!)?.use { input ->
-                                                    FileOutputStream(archivoGuardado).use { output ->
-                                                        input.copyTo(output)
+                                                val uri = requireNotNull(uriArchivoSeleccionado)
+                                                val input = context.contentResolver.openInputStream(uri)
+                                                    ?: throw java.io.IOException(
+                                                        "No se pudo abrir el PDF seleccionado"
+                                                    )
+                                                input.use { origen ->
+                                                    FileOutputStream(archivoGuardado).use { destino ->
+                                                        origen.copyTo(destino)
                                                     }
+                                                }
+                                                if (archivoGuardado.length() == 0L) {
+                                                    throw java.io.IOException(
+                                                        "El archivo PDF está vacío"
+                                                    )
                                                 }
                                             } else {
                                                 // Si no adjuntó un PDF externo, generar el documento PDF institucional de demostración
@@ -346,7 +389,7 @@ fun PantallaPublicarMaterial(navController: NavController) {
                                                 // llegó al bucket es lo que generaba materiales imposibles de abrir.
                                                 withContext(Dispatchers.Main) {
                                                     publicando = false
-                                                    mensajeError = "No se pudo subir el archivo a Supabase Storage: $errorStorage"
+                                                    mensajeError = "No se pudo subir el archivo: $errorStorage"
                                                     Toast.makeText(context, "Error al subir archivo: $errorStorage", Toast.LENGTH_LONG).show()
                                                 }
                                                 return@withContext
@@ -357,33 +400,43 @@ fun PantallaPublicarMaterial(navController: NavController) {
 
                                             // Registrar metadatos en la base de datos remota de Supabase PostgreSQL
                                             var idRemoto = 0
-                                            try {
-                                                val respPost = RetrofitClient.apiService.crearMaterialRemoto(
-                                                    token = tokenHeader,
-                                                    request = com.example.esucar.model.MaterialRequest(
-                                                        codigo_asignatura = codigoMap,
-                                                        unidad = unidadSeleccionada,
-                                                        nombre = titulo,
-                                                        tipo = "PDF",
-                                                        url_remota = urlRemotaPublica
-                                                    )
+                                            val respPost = RetrofitClient.apiService.crearMaterialRemoto(
+                                                token = tokenHeader,
+                                                request = com.example.esucar.model.MaterialRequest(
+                                                    codigo_asignatura = codigoMap,
+                                                    unidad = unidadSeleccionada,
+                                                    nombre = titulo,
+                                                    tipo = "PDF",
+                                                    url_remota = urlRemotaPublica
                                                 )
-                                                if (respPost.isSuccessful) {
-                                                    idRemoto = respPost.body()?.firstOrNull()?.id?.toInt() ?: 0
-                                                    android.util.Log.d("ESUCAR_DB", "¡Metadatos creados exitosamente en Supabase PostgreSQL! id_remoto=$idRemoto")
-                                                } else {
-                                                    val errDb = respPost.errorBody()?.string() ?: ""
-                                                    android.util.Log.e("ESUCAR_DB", "Error HTTP ${respPost.code()} al guardar metadatos en Supabase: $errDb")
-                                                    withContext(Dispatchers.Main) {
-                                                        Toast.makeText(context, "Aviso Supabase PostgreSQL DB: ${respPost.code()} - ${errDb.take(60)}", Toast.LENGTH_LONG).show()
-                                                    }
-                                                }
-                                            } catch (e: Exception) {
-                                                android.util.Log.e("ESUCAR_DB", "Excepción al guardar metadatos en Supabase", e)
+                                            )
+                                            if (!respPost.isSuccessful) {
+                                                val detalleError = respPost.errorBody()
+                                                    ?.string()
+                                                    .orEmpty()
+                                                android.util.Log.e(
+                                                    "ESUCAR_DB",
+                                                    "Error HTTP ${respPost.code()}: $detalleError"
+                                                )
+                                                throw IllegalStateException(
+                                                    "El PDF se subió a Storage, pero no se pudo " +
+                                                            "registrar en PostgreSQL. " +
+                                                            "HTTP ${respPost.code()}"
+                                                )
                                             }
+                                            idRemoto = respPost.body()
+                                                ?.firstOrNull()
+                                                ?.id
+                                                ?.toInt() ?: 0
+                                            android.util.Log.d(
+                                                "ESUCAR_DB",
+                                                "Material registrado en PostgreSQL. ID: $idRemoto"
+                                            )
 
-                                            // Insertar o actualizar registro en SQLite local
-                                            val idMaterial = databaseHelper.insertarMaterial(
+                                            // Registrar el material en SQLite.
+                                            // No marcarlo como descargado al publicarlo.
+                                            // El estudiante lo guardará al abrirlo o descargarlo.
+                                            databaseHelper.insertarMaterial(
                                                 codigoAsignatura = codigoMap,
                                                 unidad = unidadSeleccionada,
                                                 nombre = titulo,
@@ -391,18 +444,17 @@ fun PantallaPublicarMaterial(navController: NavController) {
                                                 urlRemota = urlRemotaPublica,
                                                 idRemoto = idRemoto
                                             )
-                                            databaseHelper.marcarComoDescargado(idMaterial, archivoGuardado.absolutePath, urlRemotaPublica)
 
                                             withContext(Dispatchers.Main) {
                                                 publicando = false
-                                                Toast.makeText(context, "¡Material '$titulo' publicado exitosamente en la nube!", Toast.LENGTH_LONG).show()
+                                                Toast.makeText(context, "¡Material '$titulo' publicado exitosamente!", Toast.LENGTH_LONG).show()
                                                 navController.popBackStack()
                                             }
                                         } catch (e: Exception) {
                                             e.printStackTrace()
                                             withContext(Dispatchers.Main) {
                                                 publicando = false
-                                                mensajeError = "Error al procesar el archivo: ${e.localizedMessage}"
+                                                mensajeError = "No fue posible publicar el material: ${e.localizedMessage}"
                                             }
                                         }
                                     }

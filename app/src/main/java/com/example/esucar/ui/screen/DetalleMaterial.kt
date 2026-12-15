@@ -51,9 +51,29 @@ fun PantallaDetalleMaterial(
     var nombreAsignatura by remember { mutableStateOf("Asignatura $codigo") }
 
     LaunchedEffect(nombreMaterial) {
-        val mat = withContext(Dispatchers.IO) { databaseHelper.obtenerMaterialPorNombre(nombreMaterial) }
+        val mat = withContext(Dispatchers.IO) {
+            databaseHelper.obtenerMaterialPorNombre(nombreMaterial)
+        }
         materialObj = mat
-        val rutaValida = mat?.rutaLocal?.takeIf { it.isNotBlank() && FileDownloader.esPdfValido(java.io.File(it)) } ?: ""
+        val rutaValida = mat?.rutaLocal?.takeIf {
+            it.isNotBlank() &&
+                    FileDownloader.esPdfValido(java.io.File(it))
+        } ?: ""
+        // Si el PDF real ya existe, asegurar su registro en SQLite.
+        if (
+            mat != null &&
+            rutaValida.isNotBlank() &&
+            !mat.sinArchivo &&
+            !mat.esDescargado
+        ) {
+            withContext(Dispatchers.IO) {
+                databaseHelper.marcarComoDescargado(
+                    mat.id,
+                    rutaValida,
+                    mat.urlRemota
+                )
+            }
+        }
         esDescargado = rutaValida.isNotBlank()
         rutaLocal = rutaValida
     }

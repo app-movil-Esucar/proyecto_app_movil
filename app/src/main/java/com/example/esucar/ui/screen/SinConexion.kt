@@ -30,6 +30,9 @@ import com.example.esucar.ui.components.BarraNavegacionEstudiante
 import com.example.esucar.ui.navegacion.navegarATab
 import com.example.esucar.utils.Conectividad
 import com.example.esucar.utils.FileDownloader
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,34 +44,32 @@ fun PantallaSinConexion(navController: NavController) {
     var hayConexion by remember { mutableStateOf(Conectividad.hayConexion(context)) }
 
     val materialesBD = remember {
-        mutableStateListOf<MaterialEstudio>().apply {
-            addAll(databaseHelper.obtenerMaterialesDescargados())
-        }
+        mutableStateListOf<MaterialEstudio>()
     }
+// Cargar únicamente los PDF reales guardados en el celular.
 
-    // Inicializar materiales de muestra (sin archivo real) si no hay descargados previamente
     LaunchedEffect(Unit) {
-        if (materialesBD.isEmpty()) {
-            val mat1 = databaseHelper.obtenerMaterialPorId(1)
-            if (mat1 != null && mat1.sinArchivo) {
-                val f1 = FileDownloader.generarPdfPlaceholder(context, mat1.nombre, mat1.codigoAsignatura, mat1.unidad)
-                if (f1 != null) {
-                    databaseHelper.marcarComoDescargado(mat1.id, f1.absolutePath)
-                }
-            }
-
-            val mat5 = databaseHelper.obtenerMaterialPorId(5)
-            if (mat5 != null && mat5.sinArchivo) {
-                val f5 = FileDownloader.generarPdfPlaceholder(context, mat5.nombre, mat5.codigoAsignatura, mat5.unidad)
-                if (f5 != null) {
-                    databaseHelper.marcarComoDescargado(mat5.id, f5.absolutePath)
-                }
-            }
-
-            materialesBD.clear()
-            materialesBD.addAll(databaseHelper.obtenerMaterialesDescargados())
+        val registrados = withContext(Dispatchers.IO) {
+            databaseHelper.obtenerMaterialesDescargados()
         }
+        val reales = registrados.filter { material ->
+            val archivo = File(material.rutaLocal)
+
+            material.rutaLocal.isNotBlank() &&
+                    !material.sinArchivo &&
+                    !archivo.name.startsWith("demo_") &&
+                    FileDownloader.esPdfValido(archivo)
+        }.distinctBy { material ->
+            Triple(
+                material.codigoAsignatura,
+                material.unidad,
+                material.nombre
+            )
+        }
+        materialesBD.clear()
+        materialesBD.addAll(reales)
     }
+
 
     Scaffold(
         topBar = {
@@ -98,7 +99,7 @@ fun PantallaSinConexion(navController: NavController) {
                 .fillMaxSize()
                 .padding(innerPadding)
                 .background(Color(0xFFF2F4EF))
-                .padding(20.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Spacer(modifier = Modifier.height(8.dp))
@@ -107,7 +108,7 @@ fun PantallaSinConexion(navController: NavController) {
                 imageVector = Icons.Outlined.SignalWifiOff,
                 contentDescription = if (hayConexion) "Con conexión" else "Sin Conexión",
                 tint = if (hayConexion) verde else Color(0xFFE85D18),
-                modifier = Modifier.size(56.dp)
+                modifier = Modifier.size(36.dp)
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -123,9 +124,9 @@ fun PantallaSinConexion(navController: NavController) {
 
             Text(
                 text = if (hayConexion)
-                    "Tienes conexión a Internet. Aquí puedes revisar los documentos que ya guardaste en este dispositivo para leerlos sin conectarte."
+                    "Tus PDF guardados están disponibles para leerlos sin internet."
                 else
-                    "Estás trabajando en modo fuera de línea. Puedes consultar tus documentos guardados en almacenamiento local sin conectarte a la base de datos.",
+                    "Puedes abrir tus documentos guardados sin conexión.",
                 fontSize = 12.sp,
                 color = Color.Gray,
                 textAlign = TextAlign.Center
@@ -146,11 +147,9 @@ fun PantallaSinConexion(navController: NavController) {
             }
 
             Spacer(modifier = Modifier.height(20.dp))
-
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
                     text = "Materiales Guardados Fuera de Línea",
@@ -158,17 +157,20 @@ fun PantallaSinConexion(navController: NavController) {
                     fontWeight = FontWeight.Bold,
                     color = verde
                 )
-
                 Surface(
                     color = Color(0xFFE5B000),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.align(Alignment.Start)
                 ) {
                     Text(
                         text = "${materialesBD.size} guardados",
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.Black,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        modifier = Modifier.padding(
+                            horizontal = 10.dp,
+                            vertical = 5.dp
+                        )
                     )
                 }
             }
@@ -190,10 +192,14 @@ fun PantallaSinConexion(navController: NavController) {
                 }
             } else {
                 LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    contentPadding = PaddingValues(bottom = 16.dp)
                 ) {
-                    items(materialesBD) { material ->
+
+                items(materialesBD) { material ->
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
